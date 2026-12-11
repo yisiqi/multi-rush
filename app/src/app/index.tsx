@@ -61,14 +61,18 @@ export default function MapScreen() {
   const curLevel = Save.currentLevel(cur)
   const pieces = Save.totalPieces()
 
+  const landscape = width > height
+  /** 手机横屏：屏幕太矮，只能左右分栏压缩 */
+  const shortLandscape = landscape && height < 620
+  /** 平板 / 桌面横屏：空间充裕，用「大地图 + 右侧操作栏」把画面铺满 */
+  const wideLandscape = landscape && !shortLandscape
   const isPhone = width < 600
-  const shortLandscape = width > height && height < 620
   const compact = height < 620
-  const titleSize = isPhone ? (compact ? 30 : 40) : width < 960 ? 54 : 64
+  const titleSize = wideLandscape ? 68 : isPhone ? (compact ? 30 : 40) : width < 960 ? 54 : 64
 
   /**
    * 竖向布局：地图按 620×730 等比缩放，预留 HUD / 标题 / 底部入口高度。
-   * 短横屏：地图在左、标题与按钮在右，避免把主按钮挤到屏幕外。
+   * 横屏：地图在左、标题与按钮在右，避免把主按钮挤到屏幕外。
    */
   const reserve =
     insets.top +
@@ -83,13 +87,20 @@ export default function MapScreen() {
     46 + // 收集入口
     12
   const verticalMapH = Math.max(220, height - reserve)
-  const columnMapH = Math.max(220, height - insets.top - insets.bottom - 76)
-  const mapW = shortLandscape
-    ? Math.min(width * 0.56, columnMapH / MAP_RATIO, 740)
-    : isPhone
-      ? Math.min(width, verticalMapH / MAP_RATIO)
-      : Math.min(width - 24, verticalMapH / MAP_RATIO, 740)
+  /** 横屏可用高度：去掉安全区、HUD 与上下留白 */
+  const landscapeMapH = Math.max(240, height - insets.top - insets.bottom - 76)
+  const mapW = wideLandscape
+    ? Math.min(landscapeMapH / MAP_RATIO, width * 0.54, 760)
+    : shortLandscape
+      ? Math.min(width * 0.56, landscapeMapH / MAP_RATIO, 740)
+      : isPhone
+        ? Math.min(width, verticalMapH / MAP_RATIO)
+        : Math.min(width - 24, verticalMapH / MAP_RATIO, 740)
   const mapH = mapW * MAP_RATIO
+  /** 横屏右侧操作栏宽度：跟着屏幕走，按钮不再固定 300pt */
+  const sideW = wideLandscape ? Math.min(460, Math.max(340, width * 0.34)) : undefined
+  /** 按钮最大宽度：宽屏铺满右栏，手机横屏略放宽，竖屏保持 300 */
+  const controlMaxW = wideLandscape ? '100%' : shortLandscape ? 380 : 300
 
   const startLevel = (ch: number, lv: number) => {
     SFX.play(SFX.ID.TAP, { vol: 0.32, throttle: 60 })
@@ -130,8 +141,52 @@ export default function MapScreen() {
     </View>
   )
 
+  const chapterCleared = Save.chapterCleared(cur)
+  const progressPanel = wideLandscape ? (
+    <View
+      pointerEvents="none"
+      style={{
+        width: '100%',
+        gap: 9,
+        padding: 14,
+        borderRadius: 16,
+        backgroundColor: 'rgba(8, 24, 40, 0.55)',
+        borderWidth: 1,
+        borderColor: 'rgba(86, 142, 143, 0.55)',
+      }}
+    >
+      <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 3, color: '#ffe8b3' }}>当前进度</Text>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {Array.from({ length: 6 }).map((_, i) => (
+          <View
+            key={i}
+            style={{
+              flex: 1,
+              height: 8,
+              borderRadius: 4,
+              backgroundColor: i < chapterCleared ? '#57bc91' : 'rgba(200,221,213,0.28)',
+              borderWidth: 1,
+              borderColor: i < chapterCleared ? '#8fe0b6' : 'rgba(86,142,143,0.6)',
+            }}
+          />
+        ))}
+      </View>
+      <Text style={{ fontSize: 14, fontWeight: '800', color: '#ffedc5' }}>
+        {CHAPTERS[cur - 1].name} · {chapterCleared} / 6 关
+      </Text>
+      <Text style={{ fontSize: 12, color: '#c8ddd5' }}>{CHAPTERS[cur - 1].poem}</Text>
+    </View>
+  ) : null
+
   const title = (
-    <View style={[styles.titleWrap, { paddingHorizontal: 12 }]} pointerEvents="none">
+    <View
+      style={[
+        styles.titleWrap,
+        wideLandscape && { alignItems: 'flex-start', paddingTop: 0 },
+        { paddingHorizontal: 12 },
+      ]}
+      pointerEvents="none"
+    >
       <Text style={[styles.kicker, shortLandscape && { fontSize: 9, letterSpacing: 3 }]}>MULTIRUSH</Text>
       <Text style={[styles.title, { fontSize: shortLandscape ? 26 : titleSize, fontFamily: FONT_DISPLAY }]}>
         乘法竞速赛
@@ -143,12 +198,24 @@ export default function MapScreen() {
   )
 
   const controls = (
-    <View style={{ alignItems: 'center', gap: 10, paddingTop: shortLandscape ? 0 : 6 }}>
+    <View
+      style={{
+        alignItems: 'center',
+        gap: 10,
+        paddingTop: shortLandscape ? 0 : 6,
+        width: wideLandscape ? '100%' : undefined,
+      }}
+    >
       <Pressable
         onPress={() => startLevel(cur, curLevel)}
         accessibilityRole="button"
         accessibilityLabel={`${pieces ? '继续探险' : '开始探险'}，${CHAPTERS[cur - 1].name}第 ${curLevel} 关`}
-        style={({ pressed }) => [styles.expedition, pressed && { transform: [{ translateY: 2 }] }]}
+        style={({ pressed }) => [
+          styles.expedition,
+          wideLandscape && { maxWidth: '100%', minHeight: 76 },
+          shortLandscape && { maxWidth: controlMaxW },
+          pressed && { transform: [{ translateY: 2 }] },
+        ]}
       >
         <View>
           <Text style={[styles.expTitle, { fontFamily: FONT_DISPLAY }]}>{pieces ? '继续探险' : '开始探险'}</Text>
@@ -159,35 +226,35 @@ export default function MapScreen() {
         <Icon name="arrow" size={24} color="#392e23" />
       </Pressable>
 
-      <View style={{ flexDirection: 'row', gap: 6, width: '100%', maxWidth: 300 }}>
+      <View style={{ flexDirection: 'row', gap: 6, width: '100%', maxWidth: controlMaxW }}>
         <Pressable
           onPress={() => router.push('/album')}
           accessibilityRole="button"
           accessibilityLabel="拼图收集册"
-          style={({ pressed }) => [styles.dockBtn, pressed && styles.dockPressed]}
+          style={({ pressed }) => [styles.dockBtn, wideLandscape && styles.dockBtnWide, pressed && styles.dockPressed]}
         >
-          <Icon name="puzzle" size={19} color="#ffdb96" />
-          <Text style={styles.dockLabel}>拼图</Text>
+          <Icon name="puzzle" size={wideLandscape ? 22 : 19} color="#ffdb96" />
+          <Text style={[styles.dockLabel, wideLandscape && { fontSize: 12 }]}>拼图</Text>
         </Pressable>
         <Pressable
           onPress={() => showToast('这个功能还在开发中')}
           accessibilityRole="button"
           accessibilityLabel="错题本，开发中"
           accessibilityState={{ disabled: true }}
-          style={({ pressed }) => [styles.dockBtn, pressed && styles.dockPressed]}
+          style={({ pressed }) => [styles.dockBtn, wideLandscape && styles.dockBtnWide, pressed && styles.dockPressed]}
         >
-          <Icon name="book" size={19} color="#c8ddd5" />
-          <Text style={styles.dockLabel}>错题本</Text>
+          <Icon name="book" size={wideLandscape ? 22 : 19} color="#c8ddd5" />
+          <Text style={[styles.dockLabel, wideLandscape && { fontSize: 12 }]}>错题本</Text>
         </Pressable>
         <Pressable
           onPress={() => showToast('这个功能还在开发中')}
           accessibilityRole="button"
           accessibilityLabel="统计，开发中"
           accessibilityState={{ disabled: true }}
-          style={({ pressed }) => [styles.dockBtn, pressed && styles.dockPressed]}
+          style={({ pressed }) => [styles.dockBtn, wideLandscape && styles.dockBtnWide, pressed && styles.dockPressed]}
         >
-          <Icon name="chart" size={19} color="#c8ddd5" />
-          <Text style={styles.dockLabel}>统计</Text>
+          <Icon name="chart" size={wideLandscape ? 22 : 19} color="#c8ddd5" />
+          <Text style={[styles.dockLabel, wideLandscape && { fontSize: 12 }]}>统计</Text>
         </Pressable>
       </View>
     </View>
@@ -201,43 +268,61 @@ export default function MapScreen() {
         style={{ position: 'absolute', width: '100%', height: '100%' }}
       />
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          flexGrow: 1,
-          paddingTop: insets.top + 8,
-          paddingBottom: insets.bottom + 12,
-          paddingHorizontal: isPhone && !shortLandscape ? 0 : 12,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
-        {hud}
-
-        {shortLandscape ? (
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 }}>
-            <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-              <MapBoard width={mapW} height={mapH} onPickChapter={setLevelChapter} />
+      {/* 竖屏用 ScrollView 兜底极小屏；横屏空间足够，直接固定布局，不允许上下滑动 */}
+      {landscape ? (
+        <View
+          style={{
+            flex: 1,
+            paddingTop: insets.top + 8,
+            paddingBottom: insets.bottom + 12,
+            paddingHorizontal: 16,
+          }}
+        >
+          {hud}
+          {wideLandscape ? (
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                <MapBoard width={mapW} height={mapH} onPickChapter={setLevelChapter} />
+              </View>
+              <View style={{ width: sideW, alignSelf: 'stretch', paddingVertical: 18 }}>
+                {title}
+                <View style={{ flex: 1, justifyContent: 'center' }}>{progressPanel}</View>
+                {controls}
+              </View>
             </View>
-            <View style={{ flex: 1, justifyContent: 'center', gap: 8 }}>
-              {title}
-              {controls}
+          ) : (
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 }}>
+              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+                <MapBoard width={mapW} height={mapH} onPickChapter={setLevelChapter} />
+              </View>
+              <View style={{ flex: 1, justifyContent: 'center', gap: 8 }}>
+                {title}
+                {controls}
+              </View>
             </View>
+          )}
+        </View>
+      ) : (
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            paddingTop: insets.top + 8,
+            paddingBottom: insets.bottom + 12,
+            paddingHorizontal: isPhone ? 0 : 12,
+          }}
+          scrollEnabled={height < 560}
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+        >
+          {hud}
+          {title}
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 }}>
+            <MapBoard width={mapW} height={mapH} bleed={isPhone} onPickChapter={setLevelChapter} />
           </View>
-        ) : (
-          <>
-            {title}
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 }}>
-              <MapBoard
-                width={mapW}
-                height={mapH}
-                bleed={isPhone}
-                onPickChapter={setLevelChapter}
-              />
-            </View>
-            {controls}
-          </>
-        )}
-      </ScrollView>
+          {controls}
+        </ScrollView>
+      )}
 
       {toast ? (
         <View pointerEvents="none" style={[styles.toast, { bottom: insets.bottom + 130 }]}>
@@ -354,6 +439,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
   },
   dockPressed: { transform: [{ translateY: 2 }], shadowOffset: { width: 0, height: 1 } },
+  dockBtnWide: { minHeight: 62, gap: 4 },
   dockLabel: { fontSize: 11, fontWeight: '700', color: '#ffedc5' },
   toast: {
     position: 'absolute',

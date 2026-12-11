@@ -216,9 +216,24 @@ export default function PlayScreen() {
   const running = armed && phase === 'answering' && !timerPaused
 
   const question = questions[index]
-  const wide = width >= 960 || (width >= 600 && width > height)
+  const landscape = width > height
+  const wide = width >= 960 || (width >= 600 && landscape)
   const compact = height < 560
-  const panelW = Math.min(width - 20, wide ? 827 : width >= 600 ? 720 : 560)
+  /** 平板 / 桌面横屏：把面板撑到接近满宽，别让四周留白 */
+  const roomy = wide && landscape && height >= 560
+  const panelW = Math.min(width - (roomy ? 44 : 20), roomy ? 1180 : wide ? 827 : width >= 600 ? 720 : 560)
+  /**
+   * 按键高度跟着可用高度走：先扣掉面包屑、面板头尾与提示行占用的固定高度，
+   * 余下四行均分；最矮 72、最高 104（超大屏 120），保证不出现纵向滚动。
+   */
+  const keyHeight = roomy
+    ? Math.min(
+        height >= 950 ? 120 : 104,
+        Math.max(72, Math.floor((height - 376) / 4)),
+      )
+    : compact
+      ? 46
+      : 64
 
   useEffect(() => {
     SFX.init()
@@ -643,11 +658,15 @@ export default function PlayScreen() {
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: roomy ? 'center' : 'flex-start',
           paddingTop: insets.top + (compact ? 4 : 8),
-          paddingBottom: insets.bottom + 20,
-          paddingHorizontal: 10,
+          paddingBottom: insets.bottom + (roomy ? 16 : 20),
+          paddingHorizontal: roomy ? 0 : 10,
           alignItems: 'center',
         }}
+        scrollEnabled={!roomy}
+        bounces={false}
         keyboardShouldPersistTaps="handled"
       >
         {/* 面包屑 */}
@@ -672,7 +691,7 @@ export default function PlayScreen() {
           style={{
             width: panelW,
             marginTop: compact ? 6 : 10,
-            padding: compact ? 8 : 16,
+            padding: compact ? 8 : roomy ? 24 : 16,
             backgroundColor: colors.gameBoard,
             borderColor: colors.gameEdge,
           }}
@@ -703,14 +722,15 @@ export default function PlayScreen() {
               <View
                 accessibilityLabel={`${question.a} 乘以 ${question.b} 等于多少`}
                 style={{
-                  minHeight: compact ? 108 : 190,
+                  flex: roomy ? 1 : undefined,
+                  minHeight: roomy ? 300 : compact ? 108 : 190,
                   borderRadius: 15,
                   borderWidth: 1,
                   borderColor: colors.gameEdge,
                   backgroundColor: colors.gameSurface,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  paddingVertical: compact ? 8 : 22,
+                  paddingVertical: compact ? 8 : roomy ? 30 : 22,
                 }}
               >
                 <Animated.View
@@ -726,26 +746,29 @@ export default function PlayScreen() {
                     style={[
                       styles.operand,
                       compact && styles.operandCompact,
+                      roomy && { fontSize: 76 },
                       { color: colors.text, fontFamily: FONT_DISPLAY },
                     ]}
                   >
                     {question.a}
                   </Text>
-                  <Text style={[styles.operator, compact && styles.operatorCompact, { color: colors.teal }]}>×</Text>
+                  <Text style={[styles.operator, compact && styles.operatorCompact, roomy && { fontSize: 46 }, { color: colors.teal }]}>×</Text>
                   <Text
                     style={[
                       styles.operand,
                       compact && styles.operandCompact,
+                      roomy && { fontSize: 76 },
                       { color: colors.text, fontFamily: FONT_DISPLAY },
                     ]}
                   >
                     {question.b}
                   </Text>
-                  <Text style={[styles.operator, compact && styles.operatorCompact, { color: colors.muted }]}>=</Text>
+                  <Text style={[styles.operator, compact && styles.operatorCompact, roomy && { fontSize: 46 }, { color: colors.muted }]}>=</Text>
                   <Text
                     style={[
                       styles.operand,
                       compact && styles.operandCompact,
+                      roomy && { fontSize: 76 },
                       { color: colors.teal, fontFamily: FONT_DISPLAY },
                     ]}
                   >
@@ -756,8 +779,8 @@ export default function PlayScreen() {
                 <Animated.View
                   style={{
                     marginTop: compact ? 8 : 12,
-                    minWidth: compact ? 92 : 112,
-                    minHeight: compact ? 48 : 58,
+                    minWidth: compact ? 92 : roomy ? 150 : 112,
+                    minHeight: compact ? 48 : roomy ? 76 : 58,
                     paddingHorizontal: 18,
                     borderRadius: 13,
                     borderWidth: 2,
@@ -771,7 +794,7 @@ export default function PlayScreen() {
                   {entry ? (
                     <Text
                       style={{
-                        fontSize: compact ? 32 : 38,
+                        fontSize: compact ? 32 : roomy ? 44 : 38,
                         fontWeight: '800',
                         color: answerColor,
                         fontFamily: FONT_DISPLAY,
@@ -803,7 +826,7 @@ export default function PlayScreen() {
                 onKey={onKey}
                 canConfirm={entry.length > 0}
                 disabled={phase !== 'answering'}
-                keyHeight={compact ? 46 : 64}
+                keyHeight={keyHeight}
               />
             </View>
           </View>

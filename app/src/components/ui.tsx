@@ -297,9 +297,11 @@ export function StarRow({ stars, size = 46 }: { stars: number; size?: number }) 
   )
 }
 
-/* ── 键盘（自适应容器宽度，保证三列等分）───────────────────── */
+/* ── 键盘：固定 4 行 × 3 列，flex 等分，不依赖测量宽度 ───────── */
 export type KeyValue = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '0' | 'delete' | 'ok'
 const KEYS: KeyValue[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'delete', '0', 'ok']
+const KEY_ROWS: KeyValue[][] = [KEYS.slice(0, 3), KEYS.slice(3, 6), KEYS.slice(6, 9), KEYS.slice(9, 12)]
+const KEY_GAP = 9
 
 export function Keypad({
   onKey,
@@ -313,85 +315,80 @@ export function Keypad({
   keyHeight?: number
 }) {
   const { colors } = useTheme()
-  const [w, setW] = useState(0)
-  const gap = 9
-  // 向下取整，避免 0.x px 溢出导致第三列换行
-  const keyW = w > 0 ? Math.floor((w - gap * 2) / 3) : 0
 
   return (
-    <View
-      accessibilityRole="group"
-      accessibilityLabel="数字键盘"
-      onLayout={(e) => setW(e.nativeEvent.layout.width)}
-      style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}
-    >
-      {KEYS.map((k) => {
-        const isOk = k === 'ok'
-        const isDel = k === 'delete'
-        const okDisabled = isOk && !canConfirm
+    <View accessibilityRole="group" accessibilityLabel="数字键盘" style={{ gap: KEY_GAP }}>
+      {KEY_ROWS.map((row, rowIndex) => (
+        <View key={rowIndex} style={{ flexDirection: 'row', gap: KEY_GAP }}>
+          {row.map((k) => {
+            const isOk = k === 'ok'
+            const isDel = k === 'delete'
+            const okDisabled = isOk && !canConfirm
 
-        return (
-          <Pressable
-            key={k}
-            onPress={() => onKey(k)}
-            disabled={disabled}
-            accessibilityRole="button"
-            accessibilityLabel={isDel ? '删除一位' : isOk ? '确认答案' : k}
-            accessibilityState={{ disabled: okDisabled }}
-            style={({ pressed }) => ({
-              width: keyW || 0,
-              minHeight: keyHeight,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: RADIUS.md,
-              borderWidth: 1,
-              borderColor: isOk && !okDisabled ? colors.accentEdge : colors.gameLine,
-              backgroundColor: isOk
-                ? okDisabled
-                  ? colors.gameSurface
-                  : colors.accent
-                : isDel
-                  ? colors.gameSurface
-                  : colors.gameKey,
-              shadowColor: isOk && !okDisabled ? '#ab7d53' : colors.gameKeyShadow,
-              shadowOpacity: 1,
-              shadowRadius: 0,
-              shadowOffset: { width: 0, height: pressed ? 2 : 4 },
-              transform: [{ translateY: pressed ? 2 : 0 }],
-            })}
-          >
-            {isDel ? (
-              <Icon name="delete" size={24} color={colors.muted} />
-            ) : isOk ? (
-              <>
-                <Icon name="check" size={24} color={okDisabled ? colors.muted : colors.accentInk} />
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: '700',
-                    color: okDisabled ? colors.muted : colors.accentInk,
-                    marginTop: 2,
-                  }}
-                >
-                  确认
-                </Text>
-              </>
-            ) : (
-              <Text
-                style={{
-                  fontSize: 30,
-                  fontWeight: '800',
-                  fontFamily: FONT_DISPLAY,
-                  color: colors.text,
-                  fontVariant: ['tabular-nums'],
-                }}
+            return (
+              <Pressable
+                key={k}
+                onPress={() => onKey(k)}
+                disabled={disabled}
+                accessibilityRole="button"
+                accessibilityLabel={isDel ? '删除一位' : isOk ? '确认答案' : k}
+                accessibilityState={{ disabled: okDisabled }}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minHeight: keyHeight,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: RADIUS.md,
+                  borderWidth: 1,
+                  borderColor: isOk && !okDisabled ? colors.accentEdge : colors.gameLine,
+                  backgroundColor: isOk
+                    ? okDisabled
+                      ? colors.gameSurface
+                      : colors.accent
+                    : isDel
+                      ? colors.gameSurface
+                      : colors.gameKey,
+                  shadowColor: isOk && !okDisabled ? '#ab7d53' : colors.gameKeyShadow,
+                  shadowOpacity: 1,
+                  shadowRadius: 0,
+                  shadowOffset: { width: 0, height: pressed ? 2 : 4 },
+                  transform: [{ translateY: pressed ? 2 : 0 }],
+                })}
               >
-                {k}
-              </Text>
-            )}
-          </Pressable>
-        )
-      })}
+                {isDel ? (
+                  <Icon name="delete" size={24} color={colors.muted} />
+                ) : isOk ? (
+                  <>
+                    <Icon name="check" size={24} color={okDisabled ? colors.muted : colors.accentInk} />
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: okDisabled ? colors.muted : colors.accentInk,
+                        marginTop: 2,
+                      }}
+                    >
+                      确认
+                    </Text>
+                  </>
+                ) : (
+                  <Text
+                    style={{
+                      fontSize: 30,
+                      fontWeight: '800',
+                      fontFamily: FONT_DISPLAY,
+                      color: colors.text,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  >
+                    {k}
+                  </Text>
+                )}
+              </Pressable>
+            )
+          })}
+        </View>
+      ))}
     </View>
   )
 }

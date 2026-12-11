@@ -108,6 +108,8 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 | 连击 | ✅ 连击窗口衰减（`dt·(7−combo)/6`）、断连音效、进度条、「连击 ×N」无障碍标签 |
 | 实体键盘（Web） | ✅ 数字 / Enter / 空格 / Backspace / Esc |
 | 横竖屏切换 | ✅ 保持本题、输入缓冲、计时与页面 |
+| iPad 横屏 | ✅ 地图 642×756 铺左栏、右侧标题 / 进度 / 按钮三段式；答题面板 1150 宽、按键 104pt；主页禁止上下滑动 |
+| 手机横屏 | ✅ 左图右按钮，按钮放宽到 380，一屏放下 |
 | 五种视口 | ✅ 390×844 / 430×932 / 834×1112 / 932×430 / 1440×900，无溢出、无第三列换行 |
 | 减少动态效果 | ✅ 跳过入场等待与位移动画 |
 | 控制台错误 | ✅ 无 |
@@ -138,8 +140,14 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 |---|---|
 | ![收集册](../shots/rn/album-phone.png) | ![集齐](../shots/rn/result-chapter-complete.png) |
 
-iPad 竖屏与手机横屏：
+iPad 横屏（地图左、操作右，整屏铺满、不可滚动）：
 
-| iPad 竖屏 | 横屏答题 |
+| iPad 横屏 · 地图 | iPad 横屏 · 答题 |
 |---|---|
-| ![iPad](../shots/rn/home-tablet.png) | ![横屏答题](../shots/rn/play-landscape.png) |
+| ![iPad 横屏地图](../shots/rn/home-ipad-landscape-day.png) | ![iPad 横屏答题](../shots/rn/play-ipad-landscape-day.png) |
+
+其他尺寸：
+
+| iPad 竖屏 | 手机横屏 · 答题 |
+|---|---|
+| ![iPad 竖屏](../shots/rn/home-tablet.png) | ![手机横屏答题](../shots/rn/play-landscape.png) |
