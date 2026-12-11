@@ -22,3 +22,12 @@ shots/*
 *.log
 *.tmp
 .env
+
+# ── Expo / React Native ──
+app/node_modules/
+app/.expo/
+app/dist/
+app/dist-web/
+app/ios/
+app/android/
+app/*.orig.*

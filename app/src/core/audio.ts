@@ -1,0 +1,111 @@
+/**
+ * 音效 —— Tower Bloxx 原版素材（30 个），expo-audio 播放。
+ *
+ * 语义映射见 docs/激励系统研究.md：
+ *   13 答对 / 20-23 连击阶梯 / 25 按钮 / 28 过关 / 35 极速 / 36 答错 / 41 按键 / 42 重击
+ */
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio'
+
+/** 必须在模块顶层静态声明，Metro 才能解析资源 */
+const SOURCES = {
+  13: require('../../assets/audio/13.mp3'),
+  14: require('../../assets/audio/14.mp3'),
+  15: require('../../assets/audio/15.mp3'),
+  16: require('../../assets/audio/16.mp3'),
+  17: require('../../assets/audio/17.mp3'),
+  18: require('../../assets/audio/18.mp3'),
+  19: require('../../assets/audio/19.mp3'),
+  20: require('../../assets/audio/20.mp3'),
+  21: require('../../assets/audio/21.mp3'),
+  22: require('../../assets/audio/22.mp3'),
+  23: require('../../assets/audio/23.mp3'),
+  24: require('../../assets/audio/24.mp3'),
+  25: require('../../assets/audio/25.mp3'),
+  26: require('../../assets/audio/26.mp3'),
+  27: require('../../assets/audio/27.mp3'),
+  28: require('../../assets/audio/28.mp3'),
+  29: require('../../assets/audio/29.mp3'),
+  30: require('../../assets/audio/30.mp3'),
+  31: require('../../assets/audio/31.mp3'),
+  32: require('../../assets/audio/32.mp3'),
+  33: require('../../assets/audio/33.mp3'),
+  34: require('../../assets/audio/34.mp3'),
+  35: require('../../assets/audio/35.mp3'),
+  36: require('../../assets/audio/36.mp3'),
+  37: require('../../assets/audio/37.mp3'),
+  38: require('../../assets/audio/38.mp3'),
+  39: require('../../assets/audio/39.mp3'),
+  40: require('../../assets/audio/40.mp3'),
+  41: require('../../assets/audio/41.mp3'),
+  42: require('../../assets/audio/42.mp3'),
+} as const
+
+export type SfxId = keyof typeof SOURCES
+
+const pool = new Map<number, AudioPlayer>()
+let enabled = true
+let volume = 0.75
+const lastPlayed = new Map<number, number>()
+
+export const SFX = {
+  ID: {
+    CORRECT: 13,
+    COMBO: [20, 21, 22, 23] as const,
+    COMBO_BREAK: 23,
+    FAIL: 24,
+    TAP: 25,
+    LEVEL_CLEAR: 28,
+    STAR: 29,
+    PERFECT: 35,
+    WRONG: 36,
+    COUNTDOWN: 38,
+    TIMEOUT: 39,
+    PAUSE: 40,
+    KEY: 41,
+    THUD: 42,
+  },
+
+  async init() {
+    // 静音键打开时也要能出声（儿童游戏需要）
+    await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {})
+  },
+
+  setEnabled(v: boolean) { enabled = v },
+  setVolume(v: number) { volume = Math.max(0, Math.min(1, v)) },
+
+  /** 同一音效重触发时从头播，不叠加（与原作一致） */
+  play(id: number, opt: { vol?: number; throttle?: number } = {}) {
+    if (!enabled) return
+    const { vol = 1, throttle = 0 } = opt
+
+    if (throttle > 0) {
+      const now = Date.now()
+      if (now - (lastPlayed.get(id) ?? 0) < throttle) return
+      lastPlayed.set(id, now)
+    }
+
+    try {
+      let player = pool.get(id)
+      if (!player) {
+        player = createAudioPlayer(SOURCES[id as SfxId])
+        pool.set(id, player)
+      }
+      player.volume = Math.max(0, Math.min(1, volume * vol))
+      player.seekTo(0)
+      player.play()
+    } catch {
+      // 音频失败不应阻断游戏
+    }
+  },
+
+  playCombo(combo: number) {
+    const ladder = this.ID.COMBO
+    const idx = Math.min(ladder.length - 1, Math.max(0, combo - 1))
+    this.play(ladder[idx], { vol: 0.6 + Math.min(combo, 8) * 0.04, throttle: 90 })
+  },
+
+  release() {
+    for (const p of pool.values()) p.release()
+    pool.clear()
+  },
+}
