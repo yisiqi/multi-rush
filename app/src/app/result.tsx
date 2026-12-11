@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
   Image,
   Pressable,
@@ -17,7 +17,18 @@ import { CHAPTERS } from '../core/difficulty'
 import { SFX } from '../core/audio'
 import { Hapt } from '../core/haptics'
 import { useTheme } from '../theme/ThemeProvider'
-import { Button, FONT_DISPLAY, Icon, Panel, PuzzleGrid, StarRow } from '../components/ui'
+import { useReducedMotion } from '../theme/useReducedMotion'
+import {
+  Button,
+  FONT_DISPLAY,
+  Icon,
+  Panel,
+  PUZZLE_GAP,
+  PuzzleGrid,
+  StarRow,
+  puzzleCellSize,
+} from '../components/ui'
+import { PuzzleFly, type PuzzleFlySpec } from '../components/puzzle-fly'
 
 export default function ResultScreen() {
   const { colors, name } = useTheme()
@@ -34,11 +45,15 @@ export default function ResultScreen() {
   const first = !!result?.first
 
   const [revealed, setRevealed] = useState(!(success && first))
+  const [fly, setFly] = useState<PuzzleFlySpec | null>(null)
   const soundPlayed = useRef(false)
-  const timerIds = useRef<ReturnType<typeof setTimeout>[]>([])
+  const rewardHeadRef = useRef<ComponentRef<typeof View>>(null)
+  const gridRef = useRef<ComponentRef<typeof View>>(null)
+  const reduced = useReducedMotion()
 
   const wide = width >= 600
   const panelW = Math.min(width - 20, 827)
+  const gridWidth = wide ? panelW * 0.42 : Math.min(panelW - 28, 350)
 
   useEffect(() => {
     if (!success) return
@@ -55,29 +70,69 @@ export default function ResultScreen() {
     }
   }, [success, result?.stars])
 
+  /** 首通：量出奖励标题与目标格的窗口坐标，交给 PuzzleFly 起飞 */
+  const launchFly = useCallback(() => {
+    const head = rewardHeadRef.current
+    const grid = gridRef.current
+    const settle = () => setRevealed(true)
+
+    if (!head || !grid) {
+      settle()
+      return
+    }
+
+    const index = Math.max(0, Math.min(5, owned - 1))
+    const { cellW, cellH } = puzzleCellSize(gridWidth)
+    const col = index % 3
+    const row = Math.floor(index / 3)
+
+    head.measureInWindow((hx, hy) => {
+      grid.measureInWindow((gx, gy) => {
+        SFX.play(SFX.ID.PUZZLE_FLY, { vol: 0.55 })
+        Hapt.reward()
+        setFly({
+          fromX: hx,
+          fromY: hy,
+          toX: gx + col * (cellW + PUZZLE_GAP),
+          toY: gy + row * (cellH + PUZZLE_GAP),
+          index,
+          gridWidth,
+        })
+      })
+    })
+  }, [gridWidth, owned])
+
   useEffect(() => {
     if (!(success && first)) return
+    // 等结算面板铺完、星级入场动画起势后再飞，时序与 Web 版一致
     const timer = setTimeout(() => {
-      setRevealed(true)
-      SFX.play(SFX.ID.PUZZLE_FLY, { vol: 0.55 })
-      Hapt.reward()
-      const done = setTimeout(() => {
-        if (Save.chapterCleared(chId) >= 6) {
-          SFX.play(SFX.ID.PUZZLE_DONE, { vol: 0.66 })
-          Hapt.reward()
-        }
-      }, 380)
-      timerIds.current.push(done)
+      if (reduced) {
+        SFX.play(SFX.ID.PUZZLE_FLY, { vol: 0.55 })
+        Hapt.reward()
+        setRevealed(true)
+        return
+      }
+      launchFly()
     }, 520)
     return () => clearTimeout(timer)
-  }, [success, first, chId])
+  }, [success, first, reduced, launchFly])
 
-  useEffect(
-    () => () => {
-      timerIds.current.forEach(clearTimeout)
-    },
-    [],
-  )
+  /** 碎片落位：显示插画格，集齐时再补一段解锁反馈 */
+  const finishFly = useCallback(() => {
+    setFly(null)
+    setRevealed(true)
+    Hapt.confirm()
+  }, [])
+
+  useEffect(() => {
+    if (!(success && first && revealed)) return
+    if (Save.chapterCleared(chId) < 6) return
+    const timer = setTimeout(() => {
+      SFX.play(SFX.ID.PUZZLE_DONE, { vol: 0.66 })
+      Hapt.reward()
+    }, 320)
+    return () => clearTimeout(timer)
+  }, [success, first, revealed, chId])
 
   if (!result) {
     return (
@@ -175,16 +230,22 @@ export default function ResultScreen() {
         borderColor: colors.gameLine,
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <View
+        ref={rewardHeadRef}
+        collapsable={false}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+      >
         <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{chapter.name}拼图</Text>
         <Text style={{ fontSize: 12, fontWeight: '700', color: colors.teal }}>{shownOwned} / 6 块</Text>
       </View>
-      <PuzzleGrid
-        source={chapterImage(chId)}
-        owned={shownOwned}
-        width={wide ? panelW * 0.42 : Math.min(panelW - 28, 350)}
-        revealIndex={success && first && revealed ? owned - 1 : undefined}
-      />
+      <View ref={gridRef} collapsable={false}>
+        <PuzzleGrid
+          source={chapterImage(chId)}
+          owned={shownOwned}
+          width={gridWidth}
+          revealIndex={success && first && revealed ? owned - 1 : undefined}
+        />
+      </View>
       {chapterComplete ? (
         <View style={styles.completeBanner}>
           <Icon name="puzzle" size={18} color="#442d20" />
@@ -286,6 +347,8 @@ export default function ResultScreen() {
           {CHAPTERS[chId - 1]?.name} · 第 {lvId} 关
         </Text>
       </ScrollView>
+
+      {fly ? <PuzzleFly spec={fly} source={chapterImage(chId)} onDone={finishFly} /> : null}
     </View>
   )
 }

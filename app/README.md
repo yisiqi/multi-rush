@@ -71,7 +71,8 @@ assets/
 | 计时 | rAF 改 DOM | rAF 改 state，**隔离在 `TimerHeader` 内**，不刷新整页 |
 | 存档 | localStorage | AsyncStorage（接口保持同构） |
 | 音效 | HTMLAudioElement | expo-audio 的 `createAudioPlayer` |
-| 动效 | CSS keyframes | RN `Animated`（时序与 `design/motion` 对齐） |
+| 动效 | CSS keyframes / Web Animations | RN `Animated`（时序与 `design/motion` 对齐） |
+| 拼图飞入 | DOM 元素 + WAAPI 关键帧 | 覆盖层 `Animated` 插值，与网格同一套裁切算法 |
 | 弹层 | `<dialog>` | `Modal` + 遮罩（手机贴底 / 平板居中） |
 | 触感 | 无 | expo-haptics（确认 / 答对 / 奖励，跟声音开关联动） |
 | 减少动态效果 | `prefers-reduced-motion` | `AccessibilityInfo` + Web `matchMedia` |
@@ -99,6 +100,7 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 | 端到端 · 通关 | ✅ 地图 → 10 题全对 → 三星 → 拼图点亮 → 金币入账 |
 | 端到端 · 失败 / 超时 | ✅ 答错即失败、超时判未回答，均给出正确算式回顾 |
 | 端到端 · 章节集齐 | ✅ 第 6 关通过后 6/6 拼图 + 「藏宝图已集齐」 |
+| 拼图碎片飞入 | ✅ 首通时碎片沿 sin 弧线 380ms 飞入目标格，落位后点亮插画 |
 | 选关 / 解锁 | ✅ 关卡解锁按「上一关已通过」，章节解锁按前章 6/6 |
 | 双主题 | ✅ 日间 / 夜间 / 跟随系统，选择写入存档 |
 | 弹层 | ✅ 选关、外观、离开确认、后台暂停恢复 |
@@ -112,7 +114,6 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 
 ## 待办
 
-- [ ] 拼图碎片「飞入」弧线动画（当前是缩放淡入）
 - [ ] 错题本页面（存档已记录 `mastery`，缺 UI）
 - [ ] 数据统计页面（存档已记录 `history` 流水，缺 UI）
 - [ ] 章节难度递进（目前六章共用同一套关卡参数，与 Web 版一致）
@@ -129,9 +130,13 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 |---|---|
 | ![选关](../shots/rn/level-sheet.png) | ![答题](../shots/rn/play-phone.png) |
 
-| 结算（三星） | 拼图收集册 |
+| 结算（三星） | 拼图碎片飞入 |
 |---|---|
-| ![结算](../shots/rn/result-success-phone.png) | ![收集册](../shots/rn/album-phone.png) |
+| ![结算](../shots/rn/result-success-phone.png) | ![飞入](../shots/rn/result-puzzle-fly.png) |
+
+| 拼图收集册 | 章节集齐 |
+|---|---|
+| ![收集册](../shots/rn/album-phone.png) | ![集齐](../shots/rn/result-chapter-complete.png) |
 
 iPad 竖屏与手机横屏：
 

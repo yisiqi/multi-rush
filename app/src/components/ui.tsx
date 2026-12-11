@@ -151,6 +151,15 @@ export function Inventory({ coins, pieces, stars }: { coins: number; pieces: num
 }
 
 /* ── 拼图：3×2 从章节插画原位裁切 ───────────────────────────── */
+/** 拼图格子尺寸：与 Web 版一致，整块 1.79:1，3 列 × 2 行 */
+export const PUZZLE_GAP = 3
+export function puzzleCellSize(width: number) {
+  return {
+    cellW: (width - PUZZLE_GAP * 2) / 3,
+    cellH: (width / 1.79 - PUZZLE_GAP) / 2,
+  }
+}
+
 export function PuzzleGrid({
   source,
   owned,
@@ -168,10 +177,8 @@ export function PuzzleGrid({
   const { colors } = useTheme()
   const reduced = useReducedMotion()
   const [reveal] = useState(() => new Animated.Value(1))
-  const gap = 3
-  const cellW = (width - gap * 2) / 3
-  // 与 Web 版一致：整块拼图 1.79:1，六个格子略高于正方形
-  const cellH = (width / 1.79 - gap) / 2
+  const gap = PUZZLE_GAP
+  const { cellW, cellH } = puzzleCellSize(width)
 
   useEffect(() => {
     if (revealIndex == null || revealIndex < 0 || reduced) {
@@ -221,11 +228,12 @@ export function PuzzleGrid({
             {has ? (
               <Animated.View
                 style={{
+                  // 按「格子 + 间隙」的真实几何裁切，六块拼起来才是连续的
                   position: 'absolute',
-                  width: cellW * 3,
-                  height: cellH * 2,
-                  left: -col * cellW,
-                  top: -row * cellH,
+                  width: cellW * 3 + gap * 2,
+                  height: cellH * 2 + gap,
+                  left: -col * (cellW + gap),
+                  top: -row * (cellH + gap),
                   opacity: isNew ? reveal : 1,
                   transform: [{ scale: isNew ? reveal.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) : 1 }],
                 }}

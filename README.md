@@ -83,4 +83,4 @@ node tools/responsive.mjs "file://$PWD/index.html?theme=night" /tmp/r-play --js=
 - [ ] 数据统计页面（两版共缺）
 - [ ] 章节难度递进（目前六章共用同一套关卡参数）
 - [ ] 拼图集齐后的解锁描边动画
-- [ ] 原生版：拼图碎片弧线飞入、EAS 上架配置、真机验收
+- [ ] 原生版：EAS 上架配置、真机性能验收
