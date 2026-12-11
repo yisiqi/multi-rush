@@ -71,6 +71,16 @@ export interface Settings {
   curve: number
 }
 
+export interface HistoryEntry {
+  ch: number
+  lv: number
+  passed: boolean
+  stars: number
+  /** 本局累计用时（毫秒） */
+  used: number
+  date: number
+}
+
 export interface SaveData {
   version: number
   /** chapters[章][关] = LevelResult */
@@ -78,7 +88,7 @@ export interface SaveData {
   mastery: Record<string, Mastery>
   coins: number
   settings: Settings
-  history: unknown[]
+  history: HistoryEntry[]
 }
 
 export interface RunResult {

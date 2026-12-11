@@ -2,8 +2,10 @@
  * 通用 UI 组件 —— 把设计系统的 CSS 类翻译成 RN 组件。
  * 对应关系：.panel / .button / .inventory / .puzzle-grid / .keypad / .key
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
+  Animated,
+  Easing,
   Image,
   Platform,
   Pressable,
@@ -16,6 +18,7 @@ import {
 import { SvgXml } from 'react-native-svg'
 import { ICONS, type IconName } from './icons'
 import { useTheme } from '../theme/ThemeProvider'
+import { useReducedMotion } from '../theme/useReducedMotion'
 import { RADIUS, TOUCH } from '../theme/metrics'
 
 /** iOS 有 Avenir Next；Android / Web 退回系统字体 */
@@ -152,15 +155,40 @@ export function PuzzleGrid({
   source,
   owned,
   width,
+  revealIndex,
+  revealDelay = 0,
 }: {
   source: number
   owned: number
   width: number
+  /** 首次通关时，让新点亮的格子做一次落位动画 */
+  revealIndex?: number
+  revealDelay?: number
 }) {
   const { colors } = useTheme()
+  const reduced = useReducedMotion()
+  const [reveal] = useState(() => new Animated.Value(1))
   const gap = 3
   const cellW = (width - gap * 2) / 3
-  const cellH = (cellW * 2) / 3
+  // 与 Web 版一致：整块拼图 1.79:1，六个格子略高于正方形
+  const cellH = (width / 1.79 - gap) / 2
+
+  useEffect(() => {
+    if (revealIndex == null || revealIndex < 0 || reduced) {
+      reveal.setValue(1)
+      return
+    }
+    reveal.setValue(0)
+    const timer = setTimeout(() => {
+      Animated.timing(reveal, {
+        toValue: 1,
+        duration: 380,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: Platform.OS !== 'web',
+      }).start()
+    }, revealDelay)
+    return () => clearTimeout(timer)
+  }, [revealIndex, revealDelay, reduced, reveal])
 
   return (
     <View
@@ -173,6 +201,7 @@ export function PuzzleGrid({
         const col = i % 3
         const row = Math.floor(i / 3)
         const has = i < owned
+        const isNew = i === revealIndex
 
         return (
           <View
@@ -190,23 +219,72 @@ export function PuzzleGrid({
             }}
           >
             {has ? (
-              <Image
-                source={source}
-                resizeMode="stretch"
+              <Animated.View
                 style={{
                   position: 'absolute',
                   width: cellW * 3,
                   height: cellH * 2,
                   left: -col * cellW,
                   top: -row * cellH,
+                  opacity: isNew ? reveal : 1,
+                  transform: [{ scale: isNew ? reveal.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) : 1 }],
                 }}
-              />
+              >
+                <Image source={source} resizeMode="stretch" style={{ width: '100%', height: '100%' }} />
+              </Animated.View>
             ) : (
               <Icon name="lock" size={15} color={colors.muted} />
             )}
           </View>
         )
       })}
+    </View>
+  )
+}
+
+/* ── 星级：通关时逐颗入场（85ms 间隔，最多 490ms）───────────── */
+export function StarRow({ stars, size = 46 }: { stars: number; size?: number }) {
+  const reduced = useReducedMotion()
+  const [values] = useState(() => [0, 1, 2].map(() => new Animated.Value(0)))
+
+  useEffect(() => {
+    if (reduced) {
+      values.forEach((v, i) => v.setValue(i < stars ? 1 : 0))
+      return
+    }
+    values.forEach((v) => v.setValue(0))
+    const animations = values.map((v, i) =>
+      i < stars
+        ? Animated.timing(v, {
+            toValue: 1,
+            duration: 320,
+            delay: 120 + i * 85,
+            easing: Easing.out(Easing.back(1.6)),
+            useNativeDriver: Platform.OS !== 'web',
+          })
+        : Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: Platform.OS !== 'web' }),
+    )
+    Animated.parallel(animations).start()
+  }, [stars, reduced, values])
+
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      {[0, 1, 2].map((i) => (
+        <View key={i} style={{ width: size, height: size }}>
+          <View style={{ opacity: 0.16 }}>
+            <Icon name="reward-star" size={size} color="#b8b3a0" />
+          </View>
+          <Animated.View
+            style={{
+              position: 'absolute',
+              opacity: values[i],
+              transform: [{ scale: values[i].interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }],
+            }}
+          >
+            <Icon name="reward-star" size={size} color="#f2b45a" />
+          </Animated.View>
+        </View>
+      ))}
     </View>
   )
 }
@@ -219,15 +297,18 @@ export function Keypad({
   onKey,
   canConfirm,
   disabled,
+  keyHeight = TOUCH.key,
 }: {
   onKey: (k: KeyValue) => void
   canConfirm: boolean
   disabled?: boolean
+  keyHeight?: number
 }) {
   const { colors } = useTheme()
   const [w, setW] = useState(0)
   const gap = 9
-  const keyW = w > 0 ? (w - gap * 2) / 3 : 0
+  // 向下取整，避免 0.x px 溢出导致第三列换行
+  const keyW = w > 0 ? Math.floor((w - gap * 2) / 3) : 0
 
   return (
     <View
@@ -251,7 +332,7 @@ export function Keypad({
             accessibilityState={{ disabled: okDisabled }}
             style={({ pressed }) => ({
               width: keyW || 0,
-              minHeight: TOUCH.key,
+              minHeight: keyHeight,
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: RADIUS.md,

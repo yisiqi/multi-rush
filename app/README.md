@@ -23,6 +23,8 @@ npx expo-doctor         # 依赖体检
 
 > 本机没有 Xcode，所以 iOS 真机验证请用 **Expo Go 扫码**。
 > Web 端可用 `npx expo export --platform web` 产出静态站点。
+>
+> 沙箱环境里 `~/.expo` 不可写时，用 `HOME="$PWD/.expo-home" npx expo ...` 绕开（目录已加进 `.gitignore`）。
 
 ## 目录
 
@@ -30,22 +32,29 @@ npx expo-doctor         # 依赖体检
 src/
 ├── app/                     ← Expo Router 路由（每个文件是一个屏）
 │   ├── _layout.tsx            根布局：安全区 + 主题 + 存档加载门
-│   ├── index.tsx              藏宝地图
+│   ├── index.tsx              藏宝地图（含选关 / 外观弹层）
 │   ├── play.tsx               限时答题
-│   └── result.tsx             结算
+│   ├── result.tsx             结算
+│   └── album.tsx              拼图收集册
 ├── core/                    ← 框架无关，可直接单测
 │   ├── types.ts               数据类型（与 Web 版 schema 一致）
 │   ├── difficulty.ts          五档难度 + 出题算法（从 Web 版移植）
-│   ├── storage.ts             AsyncStorage 存档适配
+│   ├── storage.ts             AsyncStorage 存档适配 + 成绩合并
 │   ├── audio.ts               expo-audio 音效引擎
+│   ├── haptics.ts             expo-haptics 触感反馈
 │   └── run.ts                 结算结果传递槽
 ├── components/
 │   ├── icons.ts               26 个图标（从设计系统 SVG 自动生成）
-│   └── ui.tsx                 Panel / Button / Keypad / PuzzleGrid / Dots
+│   ├── ui.tsx                 Panel / Button / Keypad / PuzzleGrid / StarRow / Dots
+│   ├── map-board.tsx          藏宝地图（底图 + 六章航标）
+│   ├── sheet.tsx              Modal 版弹层 / 确认框
+│   ├── level-sheet.tsx        选关层
+│   └── theme-sheet.tsx        外观设置
 └── theme/
     ├── colors.ts              设计 token（从 CSS 变量自动抽取）
     ├── metrics.ts             间距 / 圆角 / 字号 / 断点
-    └── ThemeProvider.tsx      日间 / 夜间 / 跟随系统
+    ├── ThemeProvider.tsx      日间 / 夜间 / 跟随系统
+    └── useReducedMotion.ts    减少动态效果
 assets/
 ├── images/                    场景插画（SVG 预渲染成 PNG，2~3 倍图）
 └── audio/                     30 个音效（Tower Bloxx 原版）
@@ -62,7 +71,10 @@ assets/
 | 计时 | rAF 改 DOM | rAF 改 state，**隔离在 `TimerHeader` 内**，不刷新整页 |
 | 存档 | localStorage | AsyncStorage（接口保持同构） |
 | 音效 | HTMLAudioElement | expo-audio 的 `createAudioPlayer` |
-| 动效 | CSS keyframes | 暂未接入（下一步接 Reanimated） |
+| 动效 | CSS keyframes | RN `Animated`（时序与 `design/motion` 对齐） |
+| 弹层 | `<dialog>` | `Modal` + 遮罩（手机贴底 / 平板居中） |
+| 触感 | 无 | expo-haptics（确认 / 答对 / 奖励，跟声音开关联动） |
+| 减少动态效果 | `prefers-reduced-motion` | `AccessibilityInfo` + Web `matchMedia` |
 
 ## 设计 token 是怎么迁过来的
 
@@ -71,7 +83,7 @@ RN 不能读 CSS，所以用脚本解析出 `--xxx: value` 对，生成 `src/the
 
 ```bash
 # 日间 35 个 token，夜间 31 个覆盖项
-node scripts/extract-tokens.mjs   # （脚本见仓库根 tools/）
+node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 ```
 
 这样**改配色只需要改 CSS，再重新生成**，两边不会漂。
@@ -80,18 +92,49 @@ node scripts/extract-tokens.mjs   # （脚本见仓库根 tools/）
 
 | 项 | 结果 |
 |---|---|
-| TypeScript | ✅ 0 error |
+| TypeScript | ✅ 0 error（`tsc --noEmit`） |
 | ESLint (`expo lint`) | ✅ 0 problem |
 | `expo-doctor` | ✅ 20/20 |
-| Web 构建 | ✅ `expo export --platform web` |
-| 端到端 | ✅ 地图 → 10 题全对 → 三星结算 → 拼图点亮 |
-| 双主题 | ✅ 日间 / 夜间 |
+| Web 构建 | ✅ `expo export --platform web`，6 条静态路由 |
+| 端到端 · 通关 | ✅ 地图 → 10 题全对 → 三星 → 拼图点亮 → 金币入账 |
+| 端到端 · 失败 / 超时 | ✅ 答错即失败、超时判未回答，均给出正确算式回顾 |
+| 端到端 · 章节集齐 | ✅ 第 6 关通过后 6/6 拼图 + 「藏宝图已集齐」 |
+| 选关 / 解锁 | ✅ 关卡解锁按「上一关已通过」，章节解锁按前章 6/6 |
+| 双主题 | ✅ 日间 / 夜间 / 跟随系统，选择写入存档 |
+| 弹层 | ✅ 选关、外观、离开确认、后台暂停恢复 |
+| 暂停语义 | ✅ 离开确认 / 切后台冻结本题计时与连击，返回后继续 |
+| 连击 | ✅ 连击窗口衰减（`dt·(7−combo)/6`）、断连音效、进度条、「连击 ×N」无障碍标签 |
+| 实体键盘（Web） | ✅ 数字 / Enter / 空格 / Backspace / Esc |
+| 横竖屏切换 | ✅ 保持本题、输入缓冲、计时与页面 |
+| 五种视口 | ✅ 390×844 / 430×932 / 834×1112 / 932×430 / 1440×900，无溢出、无第三列换行 |
+| 减少动态效果 | ✅ 跳过入场等待与位移动画 |
 | 控制台错误 | ✅ 无 |
 
 ## 待办
 
-- [ ] 动效：按键回弹、题目入场、答对/答错反馈（迁移 `motion.css` 的时序到 Reanimated）
-- [ ] 触感反馈（expo-haptics，已在依赖里）
-- [ ] 拼图收集册页
-- [ ] 横竖屏切换保持答题状态
-- [ ] EAS 配置与上架素材
+- [ ] 拼图碎片「飞入」弧线动画（当前是缩放淡入）
+- [ ] 错题本页面（存档已记录 `mastery`，缺 UI）
+- [ ] 数据统计页面（存档已记录 `history` 流水，缺 UI）
+- [ ] 章节难度递进（目前六章共用同一套关卡参数，与 Web 版一致）
+- [ ] App Store / Play 上架：`eas.json` + 商店素材
+- [ ] 真机性能与音频延迟验收（需 Expo Go 或 development build）
+
+## 界面
+
+| 地图（夜间） | 地图（日间） |
+|---|---|
+| ![夜间地图](../shots/rn/home-phone-night.png) | ![日间地图](../shots/rn/home-phone-day.png) |
+
+| 选关 | 答题 |
+|---|---|
+| ![选关](../shots/rn/level-sheet.png) | ![答题](../shots/rn/play-phone.png) |
+
+| 结算（三星） | 拼图收集册 |
+|---|---|
+| ![结算](../shots/rn/result-success-phone.png) | ![收集册](../shots/rn/album-phone.png) |
+
+iPad 竖屏与手机横屏：
+
+| iPad 竖屏 | 横屏答题 |
+|---|---|
+| ![iPad](../shots/rn/home-tablet.png) | ![横屏答题](../shots/rn/play-landscape.png) |

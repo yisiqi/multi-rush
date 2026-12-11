@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# 本地验证用的临时 HOME（沙箱里 ~/.expo 不可写）
+.expo-home/

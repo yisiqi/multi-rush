@@ -45,11 +45,14 @@ export type SfxId = keyof typeof SOURCES
 const pool = new Map<number, AudioPlayer>()
 let enabled = true
 let volume = 0.75
+let modeReady = false
 const lastPlayed = new Map<number, number>()
 
 export const SFX = {
   ID: {
     CORRECT: 13,
+    PUZZLE_FLY: 15,
+    PUZZLE_DONE: 16,
     COMBO: [20, 21, 22, 23] as const,
     COMBO_BREAK: 23,
     FAIL: 24,
@@ -66,17 +69,23 @@ export const SFX = {
   },
 
   async init() {
+    if (modeReady) return
+    modeReady = true
     // 静音键打开时也要能出声（儿童游戏需要）
     await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {})
+  },
+
+  get enabled() {
+    return enabled
   },
 
   setEnabled(v: boolean) { enabled = v },
   setVolume(v: number) { volume = Math.max(0, Math.min(1, v)) },
 
   /** 同一音效重触发时从头播，不叠加（与原作一致） */
-  play(id: number, opt: { vol?: number; throttle?: number } = {}) {
+  play(id: number, opt: { vol?: number; rate?: number; throttle?: number } = {}) {
     if (!enabled) return
-    const { vol = 1, throttle = 0 } = opt
+    const { vol = 1, rate = 1, throttle = 0 } = opt
 
     if (throttle > 0) {
       const now = Date.now()
@@ -91,6 +100,7 @@ export const SFX = {
         pool.set(id, player)
       }
       player.volume = Math.max(0, Math.min(1, volume * vol))
+      player.playbackRate = Math.max(0.5, Math.min(2, rate))
       player.seekTo(0)
       player.play()
     } catch {

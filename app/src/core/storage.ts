@@ -3,7 +3,7 @@
  * 与 Web 版 localStorage 的 schema 保持一致，方便以后做数据迁移 / 云同步。
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import type { Chapter, LevelResult, Mastery, SaveData } from './types'
+import type { Chapter, HistoryEntry, LevelResult, Mastery, SaveData } from './types'
 import { CHAPTERS } from './difficulty'
 
 const KEY = 'multirush.save.v1'
@@ -65,6 +65,31 @@ export const Save = {
     this.persist()
   },
 
+  /**
+   * 通关写入：星级取最高、累计用时取最短、单题最快取最短。
+   * Web 版只写了本局成绩，换设备重玩会丢最佳记录，这里按策划意图合并。
+   */
+  recordPass(ch: number, lv: number, stars: number, used: number, fastest: number) {
+    const prev = this.levelResult(ch, lv)
+    const bestTime = fastest > 0 ? fastest : prev?.best ?? 0
+    this.setLevelResult(ch, lv, {
+      stars: Math.max(stars, prev?.stars ?? 0),
+      time: prev?.time ? Math.min(used, prev.time) : used,
+      best: prev?.best ? (bestTime > 0 ? Math.min(bestTime, prev.best) : prev.best) : bestTime,
+      date: Date.now(),
+    })
+  },
+
+  /** 每局都记一条流水，为「统计 / 错题本」页面预留数据 */
+  recordRun(entry: HistoryEntry) {
+    this.data.history.push(entry)
+    // 只保留最近 500 局，避免存档无限增长
+    if (this.data.history.length > 500) {
+      this.data.history.splice(0, this.data.history.length - 500)
+    }
+    this.persist()
+  },
+
   chapterCleared(ch: number): number {
     const c = this.data.chapters[String(ch)] ?? {}
     return Object.values(c).filter((r) => r.stars > 0).length
@@ -97,7 +122,8 @@ export const Save = {
 
   levelUnlocked(ch: number, lv: number): boolean {
     if (lv === 1) return true
-    return (this.levelResult(ch, lv)?.stars ?? 0) > 0
+    // 与 Web 版一致：解锁条件看「上一关」，不是本关
+    return (this.levelResult(ch, lv - 1)?.stars ?? 0) > 0
   },
 
   /** 当前正在推进的章节 */

@@ -1,280 +1,296 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native'
-import { router } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { CHAPTERS } from '../core/difficulty'
-import { chapterImage, Save } from '../core/storage'
+import { Save } from '../core/storage'
+import { SFX } from '../core/audio'
+import { Hapt } from '../core/haptics'
 import { useTheme } from '../theme/ThemeProvider'
 import { FONT_DISPLAY, Icon, Inventory } from '../components/ui'
-
-/** 地图热点：按设计稿 620 × 730 画板归一化 */
-const NODE_POS = [
-  { x: 0.2516, y: 0.6521 },
-  { x: 0.2016, y: 0.4123 },
-  { x: 0.4387, y: 0.3014 },
-  { x: 0.7581, y: 0.3671 },
-  { x: 0.8032, y: 0.5671 },
-  { x: 0.6629, y: 0.7507 },
-]
+import { LevelSheet } from '../components/level-sheet'
+import { ThemeSheet } from '../components/theme-sheet'
+import { MAP_RATIO, MapBoard } from '../components/map-board'
 
 const HERO = require('../../assets/images/hero-day.png')
 const HERO_NIGHT = require('../../assets/images/hero-night.png')
-const WORLD = require('../../assets/images/world-day.png')
-const WORLD_NIGHT = require('../../assets/images/world-night.png')
 
 export default function MapScreen() {
-  const { colors, name, mode, setMode } = useTheme()
+  const { colors, name } = useTheme()
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
-  const [, force] = useState(0)
 
-  const night = name === 'night'
-  const bandW = Math.min(width, 740)
-  const bandH = height
+  const [, setTick] = useState(0)
+  const [levelChapter, setLevelChapter] = useState<number | null>(null)
+  const [themeOpen, setThemeOpen] = useState(false)
+  const [toast, setToast] = useState('')
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const state = useMemo(() => {
-    const cur = Save.currentChapter()
-    return {
-      cur,
-      curLevel: Save.currentLevel(cur),
-      cleared: Save.chapterCleared(cur),
-      coins: Save.data.coins,
-      pieces: Save.totalPieces(),
-      stars: Save.totalStars(),
-    }
-    // force 用于读档后刷新
-  }, [force]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 从答题 / 收集册返回时重新读存档
+  useFocusEffect(
+    useCallback(() => {
+      setTick((t) => t + 1)
+    }, []),
+  )
 
-  const startCurrent = () => {
-    router.push({ pathname: '/play', params: { ch: String(state.cur), lv: String(state.curLevel) } })
+  useEffect(
+    () => () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current)
+    },
+    [],
+  )
+
+  const showToast = (message: string) => {
+    setToast(message)
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(''), 1700)
   }
 
-  const openChapter = (ch: number) => {
-    if (!Save.chapterUnlocked(ch)) return
-    const lv = Save.currentLevel(ch)
+  const night = name === 'night'
+  const soundOn = Save.data.settings.sound !== false
+  const cur = Save.currentChapter()
+  const curLevel = Save.currentLevel(cur)
+  const pieces = Save.totalPieces()
+
+  const isPhone = width < 600
+  const shortLandscape = width > height && height < 620
+  const compact = height < 620
+  const titleSize = isPhone ? (compact ? 30 : 40) : width < 960 ? 54 : 64
+
+  /**
+   * 竖向布局：地图按 620×730 等比缩放，预留 HUD / 标题 / 底部入口高度。
+   * 短横屏：地图在左、标题与按钮在右，避免把主按钮挤到屏幕外。
+   */
+  const reserve =
+    insets.top +
+    insets.bottom +
+    8 +
+    44 + // HUD
+    8 +
+    (titleSize * 1.25 + 64) + // 标题块
+    16 +
+    57 + // 继续探险
+    10 +
+    46 + // 收集入口
+    12
+  const verticalMapH = Math.max(220, height - reserve)
+  const columnMapH = Math.max(220, height - insets.top - insets.bottom - 76)
+  const mapW = shortLandscape
+    ? Math.min(width * 0.56, columnMapH / MAP_RATIO, 740)
+    : isPhone
+      ? Math.min(width, verticalMapH / MAP_RATIO)
+      : Math.min(width - 24, verticalMapH / MAP_RATIO, 740)
+  const mapH = mapW * MAP_RATIO
+
+  const startLevel = (ch: number, lv: number) => {
+    SFX.play(SFX.ID.TAP, { vol: 0.32, throttle: 60 })
     router.push({ pathname: '/play', params: { ch: String(ch), lv: String(lv) } })
   }
 
+  const toggleSound = () => {
+    const next = !soundOn
+    Save.patchSettings({ sound: next })
+    SFX.setEnabled(next)
+    if (next) SFX.play(SFX.ID.TAP, { vol: 0.32 })
+    setTick((t) => t + 1)
+    showToast(next ? '声音已开启' : '声音已关闭')
+  }
+
+  const hud = (
+    <View style={[styles.hud, isPhone && { paddingHorizontal: 12 }]}>
+      <Inventory coins={Save.data.coins} pieces={pieces} stars={Save.totalStars()} />
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={soundOn ? '关闭声音' : '开启声音'}
+          accessibilityState={{ selected: soundOn }}
+          onPress={toggleSound}
+          style={({ pressed }) => [styles.hudBtn, pressed && styles.hudPressed]}
+        >
+          <Icon name={soundOn ? 'sound' : 'mute'} size={18} color="#ffedc5" />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="外观设置"
+          onPress={() => setThemeOpen(true)}
+          style={({ pressed }) => [styles.hudBtn, pressed && styles.hudPressed]}
+        >
+          <Icon name={night ? 'moon' : 'sun'} size={18} color="#ffedc5" />
+        </Pressable>
+      </View>
+    </View>
+  )
+
+  const title = (
+    <View style={[styles.titleWrap, { paddingHorizontal: 12 }]} pointerEvents="none">
+      <Text style={[styles.kicker, shortLandscape && { fontSize: 9, letterSpacing: 3 }]}>MULTIRUSH</Text>
+      <Text style={[styles.title, { fontSize: shortLandscape ? 26 : titleSize, fontFamily: FONT_DISPLAY }]}>
+        乘法竞速赛
+      </Text>
+      <View style={styles.subBadge}>
+        <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2, color: '#ffe6be' }}>藏宝群岛</Text>
+      </View>
+    </View>
+  )
+
+  const controls = (
+    <View style={{ alignItems: 'center', gap: 10, paddingTop: shortLandscape ? 0 : 6 }}>
+      <Pressable
+        onPress={() => startLevel(cur, curLevel)}
+        accessibilityRole="button"
+        accessibilityLabel={`${pieces ? '继续探险' : '开始探险'}，${CHAPTERS[cur - 1].name}第 ${curLevel} 关`}
+        style={({ pressed }) => [styles.expedition, pressed && { transform: [{ translateY: 2 }] }]}
+      >
+        <View>
+          <Text style={[styles.expTitle, { fontFamily: FONT_DISPLAY }]}>{pieces ? '继续探险' : '开始探险'}</Text>
+          <Text style={styles.expSub}>
+            {CHAPTERS[cur - 1].name} · 第 {curLevel} 关
+          </Text>
+        </View>
+        <Icon name="arrow" size={24} color="#392e23" />
+      </Pressable>
+
+      <View style={{ flexDirection: 'row', gap: 6, width: '100%', maxWidth: 300 }}>
+        <Pressable
+          onPress={() => router.push('/album')}
+          accessibilityRole="button"
+          accessibilityLabel="拼图收集册"
+          style={({ pressed }) => [styles.dockBtn, pressed && styles.dockPressed]}
+        >
+          <Icon name="puzzle" size={19} color="#ffdb96" />
+          <Text style={styles.dockLabel}>拼图</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => showToast('这个功能还在开发中')}
+          accessibilityRole="button"
+          accessibilityLabel="错题本，开发中"
+          accessibilityState={{ disabled: true }}
+          style={({ pressed }) => [styles.dockBtn, pressed && styles.dockPressed]}
+        >
+          <Icon name="book" size={19} color="#c8ddd5" />
+          <Text style={styles.dockLabel}>错题本</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => showToast('这个功能还在开发中')}
+          accessibilityRole="button"
+          accessibilityLabel="统计，开发中"
+          accessibilityState={{ disabled: true }}
+          style={({ pressed }) => [styles.dockBtn, pressed && styles.dockPressed]}
+        >
+          <Icon name="chart" size={19} color="#c8ddd5" />
+          <Text style={styles.dockLabel}>统计</Text>
+        </Pressable>
+      </View>
+    </View>
+  )
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.outer }}>
-      {/* 外景 */}
       <Image
         source={night ? HERO_NIGHT : HERO}
         resizeMode="cover"
         style={{ position: 'absolute', width: '100%', height: '100%' }}
       />
 
-      {/* 地图带：节点按百分比落在同一容器里，缩放时不会错位 */}
-      <View
-        style={{
-          position: 'absolute',
-          left: (width - bandW) / 2,
-          top: 0,
-          width: bandW,
-          height: bandH,
-          pointerEvents: 'box-none',
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingTop: insets.top + 8,
+          paddingBottom: insets.bottom + 12,
+          paddingHorizontal: isPhone && !shortLandscape ? 0 : 12,
         }}
+        showsVerticalScrollIndicator={false}
       >
-        <Image
-          source={night ? WORLD_NIGHT : WORLD}
-          resizeMode="stretch"
-          style={{ position: 'absolute', width: '100%', height: '100%' }}
-        />
+        {hud}
 
-        {CHAPTERS.map((c, i) => {
-          const unlocked = Save.chapterUnlocked(c.id)
-          const isCurrent = c.id === state.cur
-          const pos = NODE_POS[i]
-          const size = isCurrent ? 68 : 52
-          const label = isCurrent
-            ? `${Save.chapterCleared(c.id)} / 6 关`
-            : unlocked
-              ? '已通关'
-              : '未解锁'
-
-          return (
-            <Pressable
-              key={c.id}
-              onPress={() => openChapter(c.id)}
-              disabled={!unlocked}
-              accessibilityRole="button"
-              accessibilityLabel={`${c.name}，${label}`}
-              accessibilityState={{ disabled: !unlocked }}
-              style={{
-                position: 'absolute',
-                left: pos.x * bandW - 48,
-                top: pos.y * bandH - size * 0.39,
-                width: 96,
-                alignItems: 'center',
-                opacity: unlocked ? 1 : 0.92,
-              }}
-            >
-              <View
-                style={{
-                  width: size,
-                  height: size,
-                  borderRadius: isCurrent ? size / 2 : 12,
-                  overflow: 'hidden',
-                  borderWidth: 2,
-                  borderColor: isCurrent ? '#ffe6aa' : '#bcba8c',
-                  backgroundColor: '#153647',
-                  shadowColor: isCurrent ? '#ffe184' : '#112631',
-                  shadowOpacity: isCurrent ? 0.8 : 0.5,
-                  shadowRadius: isCurrent ? 14 : 6,
-                  shadowOffset: { width: 0, height: 3 },
-                  elevation: 5,
-                }}
-              >
-                {isCurrent ? (
-                  <View
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: '#0f2b3a',
-                    }}
-                  >
-                    <Icon name="compass" size={size * 0.86} color="#ffdf9d" />
-                  </View>
-                ) : (
-                  <Image
-                    source={chapterImage(c.id)}
-                    resizeMode="cover"
-                    style={{ width: '100%', height: '100%', opacity: unlocked ? 1 : 0.55 }}
-                  />
-                )}
-                {!unlocked ? (
-                  <View style={styles.seal}>
-                    <Icon name="lock" size={10} color="#ffeac5" />
-                  </View>
-                ) : null}
-              </View>
-
-              <View style={[styles.label, isCurrent && styles.labelCurrent]}>
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: '700',
-                    color: isCurrent ? '#442d20' : '#fff6de',
-                  }}
-                  numberOfLines={1}
-                >
-                  {c.name}
-                </Text>
-              </View>
-              {isCurrent ? (
-                <View style={styles.subLabel}>
-                  <Text style={{ fontSize: 9, fontWeight: '700', color: '#fff6de' }}>{label}</Text>
-                </View>
-              ) : null}
-            </Pressable>
-          )
-        })}
-      </View>
-
-      {/* 标题 */}
-      <View
-        style={{
-          position: 'absolute',
-          top: insets.top + 54,
-          left: 0,
-          right: 0,
-          alignItems: 'center',
-          pointerEvents: 'none',
-        }}
-      >
-        <Text style={styles.kicker}>MULTIRUSH</Text>
-        <Text style={[styles.title, { fontFamily: FONT_DISPLAY }]}>乘法竞速赛</Text>
-        <View style={styles.subBadge}>
-          <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2, color: '#ffe6be' }}>
-            藏宝群岛
-          </Text>
-        </View>
-      </View>
-
-      {/* 左上资源条 */}
-      <View style={{ position: 'absolute', top: insets.top + 10, left: 12 }}>
-        <Inventory coins={state.coins} pieces={state.pieces} stars={state.stars} />
-      </View>
-
-      {/* 右上主题 / 声音 */}
-      <View style={{ position: 'absolute', top: insets.top + 10, right: 12, flexDirection: 'row', gap: 6 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={night ? '切到日间' : '切到夜间'}
-          onPress={() => setMode(night ? 'day' : 'night')}
-          style={styles.hudBtn}
-        >
-          <Icon name={night ? 'moon' : 'sun'} size={18} color="#ffedc5" />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={mode === 'auto' ? '跟随系统外观' : '跟随系统外观'}
-          onPress={() => setMode('auto')}
-          style={styles.hudBtn}
-        >
-          <Icon name="spark" size={18} color="#ffedc5" />
-        </Pressable>
-      </View>
-
-      {/* 底部：继续探险 + 记录入口 */}
-      <View
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: insets.bottom + 12,
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 16,
-        }}
-      >
-        <Pressable
-          onPress={startCurrent}
-          accessibilityRole="button"
-          accessibilityLabel={`继续探险，第 ${state.curLevel} 关`}
-          style={({ pressed }) => [styles.expedition, pressed && { transform: [{ translateY: 2 }] }]}
-        >
-          <View>
-            <Text style={[styles.expTitle, { fontFamily: FONT_DISPLAY }]}>
-              {state.pieces ? '继续探险' : '开始探险'}
-            </Text>
-            <Text style={styles.expSub}>
-              {CHAPTERS[state.cur - 1].name} · 第 {state.curLevel} 关
-            </Text>
-          </View>
-          <Icon name="arrow" size={24} color="#392e23" />
-        </Pressable>
-
-        <View style={{ flexDirection: 'row', gap: 6, width: '100%', maxWidth: 300 }}>
-          {(
-            [
-              { icon: 'puzzle', label: '拼图' },
-              { icon: 'book', label: '错题本' },
-              { icon: 'chart', label: '统计' },
-            ] as const
-          ).map((it) => (
-            <View key={it.label} style={styles.dockBtn}>
-              <Icon name={it.icon} size={18} color="#ffedc5" />
-              <Text style={{ fontSize: 10, fontWeight: '700', color: '#ffedc5' }}>{it.label}</Text>
+        {shortLandscape ? (
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 }}>
+            <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+              <MapBoard width={mapW} height={mapH} onPickChapter={setLevelChapter} />
             </View>
-          ))}
+            <View style={{ flex: 1, justifyContent: 'center', gap: 8 }}>
+              {title}
+              {controls}
+            </View>
+          </View>
+        ) : (
+          <>
+            {title}
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 }}>
+              <MapBoard
+                width={mapW}
+                height={mapH}
+                bleed={isPhone}
+                onPickChapter={setLevelChapter}
+              />
+            </View>
+            {controls}
+          </>
+        )}
+      </ScrollView>
+
+      {toast ? (
+        <View pointerEvents="none" style={[styles.toast, { bottom: insets.bottom + 130 }]}>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: '#fffdf6' }}>{toast}</Text>
         </View>
-      </View>
+      ) : null}
+
+      <LevelSheet
+        visible={levelChapter != null}
+        chapterId={levelChapter ?? cur}
+        onClose={() => setLevelChapter(null)}
+        onStart={(lv) => {
+          const ch = levelChapter ?? cur
+          setLevelChapter(null)
+          Hapt.confirm()
+          startLevel(ch, lv)
+        }}
+      />
+
+      <ThemeSheet
+        visible={themeOpen}
+        onClose={() => {
+          setThemeOpen(false)
+          setTick((t) => t + 1)
+        }}
+      />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
+  hud: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  hudBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#153f4e',
+    borderWidth: 1,
+    borderColor: '#568e8f',
+    shadowColor: '#102e3b',
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  hudPressed: { transform: [{ translateY: 2 }], shadowOffset: { width: 0, height: 1 } },
+  titleWrap: { alignItems: 'center', paddingTop: 10, paddingBottom: 2 },
   kicker: {
     fontSize: 10,
     fontWeight: '800',
@@ -286,7 +302,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 2 },
   },
   title: {
-    fontSize: 40,
     fontWeight: '800',
     letterSpacing: -1,
     color: '#ffdf9d',
@@ -303,52 +318,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#d6bb84',
   },
-  seal: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#15374b',
-    borderWidth: 1,
-    borderColor: '#b9a97a',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  label: {
-    marginTop: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: '#163643',
-  },
-  labelCurrent: { backgroundColor: '#ffdc94' },
-  subLabel: {
-    marginTop: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
-    backgroundColor: '#163643',
-  },
-  hudBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#153f4e',
-    borderWidth: 1,
-    borderColor: '#568e8f',
-    shadowColor: '#102e3b',
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    shadowOffset: { width: 0, height: 3 },
-  },
   expedition: {
     width: '100%',
     maxWidth: 300,
-    minHeight: 56,
+    minHeight: 57,
     paddingHorizontal: 16,
     borderRadius: 15,
     flexDirection: 'row',
@@ -363,17 +336,31 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  expTitle: { fontSize: 20, fontWeight: '800', color: '#392e23', lineHeight: 24 },
-  expSub: { fontSize: 11, fontWeight: '600', color: '#392e23', marginTop: 2 },
+  expTitle: { fontSize: 21, fontWeight: '800', color: '#392e23', lineHeight: 25 },
+  expSub: { fontSize: 12, fontWeight: '600', color: '#392e23', marginTop: 3 },
   dockBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 46,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    borderRadius: 11,
+    borderRadius: 12,
     backgroundColor: '#153f4e',
     borderWidth: 1,
     borderColor: '#568e8f',
+    shadowColor: '#102e3b',
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  dockPressed: { transform: [{ translateY: 2 }], shadowOffset: { width: 0, height: 1 } },
+  dockLabel: { fontSize: 11, fontWeight: '700', color: '#ffedc5' },
+  toast: {
+    position: 'absolute',
+    alignSelf: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: '#172f39',
   },
 })

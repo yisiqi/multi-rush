@@ -17,6 +17,8 @@ design/*.zip
 shots/*
 !shots/v03/
 !shots/v03/**
+!shots/rn/
+!shots/rn/**
 
 # 日志与临时文件
 *.log
