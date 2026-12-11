@@ -1,0 +1,51 @@
+:root {
+  --ease-out: cubic-bezier(.22,.72,.27,1);
+  --ease-pop: cubic-bezier(.18,.82,.26,1.35);
+}
+.motion-key { animation: keyPress 100ms var(--ease-out) both; }
+.motion-question { animation: questionEnter 260ms var(--ease-out) both; }
+.motion-correct { animation: correctPop 300ms var(--ease-pop) both; }
+.motion-wrong { animation: wrongNudge 280ms var(--ease-out) both; }
+.motion-timeout { animation: timeoutSettle 240ms var(--ease-out) both; }
+.motion-combo { animation: comboPop 260ms var(--ease-pop) both; }
+.motion-urgent { animation: lowTime 240ms var(--ease-out) 1; }
+.motion-stars > * { animation: starReveal 320ms var(--ease-pop) both; }
+.motion-stars > :nth-child(2) { animation-delay: 85ms; }
+.motion-stars > :nth-child(3) { animation-delay: 170ms; }
+.motion-lock { animation: unlockReveal 650ms var(--ease-out) both; }
+
+@keyframes keyPress {
+  50% { transform: translateY(2px) scale(.97); }
+}
+@keyframes questionEnter {
+  from { transform: translateY(5px) scale(.97); opacity: .72; }
+}
+@keyframes correctPop {
+  42% { transform: scale(1.065); }
+}
+@keyframes wrongNudge {
+  25% { transform: translateX(-4px); }
+  55% { transform: translateX(3px); }
+  78% { transform: translateX(-1px); }
+}
+@keyframes timeoutSettle {
+  from { opacity: .68; }
+}
+@keyframes comboPop {
+  43% { transform: scale(1.12); }
+}
+@keyframes lowTime {
+  from { opacity: .58; }
+}
+@keyframes starReveal {
+  from { opacity: 0; transform: translateY(8px) scale(.72); }
+}
+@keyframes unlockReveal {
+  from { box-shadow: inset 0 0 0 2px var(--gold); opacity: .83; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-key, .motion-question, .motion-correct, .motion-wrong,
+  .motion-timeout, .motion-combo, .motion-urgent, .motion-stars > *, .motion-lock {
+    animation: none !important;
+  }
+}

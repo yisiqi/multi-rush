@@ -1,0 +1,24 @@
+# 系统文件
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+
+# 设计交付的压缩包：内容与 design/ 完全重复
+design/*.zip
+
+# 自动化验收产生的中间截图
+# 最终交付截图保留在 shots/v03/，其余为调试过程产物
+shots/*
+!shots/v03/
+!shots/v03/**
+
+# 日志与临时文件
+*.log
+*.tmp
+.env

@@ -1,0 +1,112 @@
+/* ==========================================================================
+ *  游戏层补充样式（不覆盖设计系统的视觉，只补运行期需要的东西）
+ * ========================================================================== */
+
+/* 粒子画布：覆盖全屏但不拦截事件 */
+#fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* 世界地图节点：已通关章节（可点击、不是"当前章"） */
+.map-node.cleared .medallion {
+  border-color: #ffe6aa;
+}
+.map-node.cleared .medallion::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 2px solid #ffdb9655;
+  pointer-events: none;
+}
+.map-node:not(.locked):hover .medallion {
+  box-shadow: 0 3px 0 #1c3747, 0 0 0 3px #ffdb9655, 0 6px 18px #112631a6;
+}
+.map-node .stars-mini {
+  font-size: .6em;
+  letter-spacing: .04em;
+  color: #ffd183;
+}
+
+/* 拼图飞入：临时浮层碎片 */
+.fly-piece {
+  position: fixed;
+  z-index: 7;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  background-size: 300% 200%;
+  border: 1px solid var(--accent-edge);
+  box-shadow: 0 4px 14px #1023337a;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* 关卡通关时的章节描边强调 */
+.album-card.unlock-flash {
+  animation: unlockReveal 650ms var(--ease-out) both;
+}
+
+/* 答题：反馈文案的状态切换保持稳定高度，避免键盘跳动 */
+.feedback-line {
+  transition: color 120ms ease;
+}
+
+/* 计时数字等宽，避免跳动 */
+#time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 题目禁用态：提交后视觉不再响应 */
+.play-panel[data-locked="true"] .key {
+  pointer-events: none;
+}
+
+/* 离开确认层的标题 */
+#dialog h2 {
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+/* 小屏下 dialog 作为底部抽屉，符合设计稿的移动端习惯 */
+@media (max-width: 599px) {
+  #dialog {
+    position: fixed;
+    inset: auto 0 0 0;
+    margin: 0 auto max(0px, env(safe-area-inset-bottom)) !important;
+    width: 100%;
+    max-width: none;
+    max-height: 82svh;
+    border-radius: 20px 20px 0 0;
+    border-bottom: 0;
+  }
+}
+
+/* 减少动态效果：粒子层直接隐藏，交给 CSS 静态状态 */
+@media (prefers-reduced-motion: reduce) {
+  #fx { display: none; }
+  .fly-piece { transition-duration: 1ms !important; }
+}
+
+/* 收集册：窄屏标题与资源条分开，避免彼此挤压 */
+@media (max-width: 599px) {
+  .album-heading {
+    display: block;
+  }
+  .album-heading .inventory {
+    margin-top: 10px;
+  }
+  .album-heading p {
+    max-width: 30ch;
+  }
+}
+
+/* 结算：奖励区标题与拼图间距更紧凑 */
+.reward-pane .puzzle-grid {
+  margin-top: 2px;
+}

@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>激励演示台 · MultiRush Juice Lab</title>
+<style>
+:root{
+  --bg-0:#070a1c; --bg-1:#0e1233; --bg-2:#171a45;
+  --card:rgba(255,255,255,.055); --card-hi:rgba(255,255,255,.10);
+  --line:rgba(255,255,255,.10); --line-hi:rgba(255,255,255,.18);
+  --gold:#ffc94d; --gold-2:#ff9f43; --gold-3:#fff6cc;
+  --teal:#4dd0e1; --green:#4ade80; --red:#fb7185; --purple:#a78bfa;
+  --text:#eef1ff; --text-dim:#8b93c4; --text-mute:#5b6390;
+  --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  --num:"SF Pro Rounded","PingFang SC",system-ui,sans-serif;
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --ease-back:cubic-bezier(.34,1.56,.64,1);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:var(--font);color:var(--text);
+  background:
+    radial-gradient(1400px 900px at 8% -10%,#221a5e 0%,transparent 55%),
+    radial-gradient(1200px 800px at 95% 110%,#0d3a4e 0%,transparent 55%),
+    #05060f;
+  display:flex;align-items:center;justify-content:center;
+  user-select:none;-webkit-user-select:none;
+}
+
+/* ══════════ 布局 ══════════ */
+.app{
+  display:flex;gap:34px;align-items:center;
+  height:100%;padding:26px;
+  max-width:1180px;width:100%;
+}
+@media(max-width:900px){ .app{flex-direction:column;gap:16px;padding:12px;overflow:auto} }
+
+/* ══════════ 侧栏 ══════════ */
+.side{
+  flex:1;min-width:0;max-width:430px;
+  display:flex;flex-direction:column;gap:14px;
+  max-height:100%;
+}
+.side h1{
+  font-size:24px;font-weight:900;letter-spacing:2px;
+  background:linear-gradient(180deg,#fff,var(--gold) 70%,var(--gold-2));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 3px 14px rgba(255,180,60,.35));
+}
+.side .sub{font-size:11px;color:var(--text-dim);letter-spacing:3px;font-weight:800;margin-top:-8px}
+
+.groups{display:flex;flex-direction:column;gap:14px;overflow-y:auto;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+.groups::-webkit-scrollbar{width:5px}
+.groups::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:9px}
+
+.group h2{
+  font-size:10.5px;font-weight:900;letter-spacing:2.5px;
+  color:var(--text-mute);text-transform:uppercase;
+  padding:0 2px 7px;
+}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.btns.one{grid-template-columns:1fr}
+.fxbtn{
+  border:none;font-family:var(--font);cursor:pointer;
+  background:var(--card);box-shadow:inset 0 0 0 1px var(--line);
+  color:var(--text);border-radius:12px;padding:10px 11px;
+  display:flex;align-items:center;gap:8px;
+  font-size:12px;font-weight:800;text-align:left;
+  transition:transform .1s var(--ease-out),background .15s,box-shadow .15s;
+  position:relative;overflow:hidden;
+}
+.fxbtn:hover{background:var(--card-hi);box-shadow:inset 0 0 0 1px var(--line-hi)}
+.fxbtn:active{transform:scale(.96)}
+.fxbtn.on{background:linear-gradient(180deg,rgba(255,201,77,.22),rgba(255,201,77,.06));box-shadow:inset 0 0 0 1px rgba(255,201,77,.6)}
+.fxbtn i{font-style:normal;font-size:15px;flex-shrink:0;width:18px;text-align:center}
+.fxbtn .k{margin-left:auto;font-size:9px;color:var(--text-mute);font-weight:800;letter-spacing:.5px}
+
+/* ══════════ 舞台 ══════════ */
+.stagewrap{display:flex;flex-direction:column;align-items:center;gap:14px;flex-shrink:0}
+#stage{
+  position:relative;
+  width:min(400px,92vw);height:min(818px,calc(100vh - 120px));
+  background:
+    radial-gradient(1200px 700px at 15% -10%,#2a2170 0%,transparent 55%),
+    radial-gradient(1000px 600px at 90% 110%,#123a52 0%,transparent 55%),
+    linear-gradient(160deg,var(--bg-0) 0%,var(--bg-1) 45%,var(--bg-2) 100%);
+  border-radius:30px;overflow:hidden;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08),0 40px 120px rgba(0,0,0,.8);
+  display:flex;flex-direction:column;padding:0 17px;
+}
+#stage::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 18%,#fff,transparent),
+    radial-gradient(1.2px 1.2px at 28% 72%,#cfe4ff,transparent),
+    radial-gradient(1.6px 1.6px at 46% 12%,#fff,transparent),
+    radial-gradient(1.1px 1.1px at 62% 88%,#ffe9b0,transparent),
+    radial-gradient(1.5px 1.5px at 78% 34%,#fff,transparent),
+    radial-gradient(1.2px 1.2px at 88% 66%,#cfe4ff,transparent),
+    radial-gradient(1.3px 1.3px at 8% 88%,#fff,transparent),
+    radial-gradient(1.1px 1.1px at 36% 42%,#fff,transparent);
+  opacity:.42;animation:twinkle 5s ease-in-out infinite alternate;
+}
+@keyframes twinkle{from{opacity:.24}to{opacity:.55}}
+
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:90}
+#flash{position:absolute;inset:0;pointer-events:none;z-index:95;opacity:0;background:#fff}
+#hurry{
+  position:absolute;left:50%;top:92px;transform:translateX(-50%);z-index:60;
+  font-size:14px;font-weight:900;letter-spacing:3px;color:#ff4033;
+  text-shadow:0 0 20px rgba(255,64,51,.9);opacity:0;pointer-events:none;transition:opacity .2s;
+}
+#hurry.on{opacity:1;animation:hurryBlink .66s steps(1) infinite}
+@keyframes hurryBlink{0%,100%{opacity:1}50%{opacity:.2}}
+
+/* HUD */
+.hud{display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;margin-top:14px;position:relative;z-index:20}
+.hud .lv{font-size:12px;font-weight:800;color:var(--text-dim);letter-spacing:1.5px}
+.hud .timer{
+  font-size:21px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--gold);
+  text-shadow:0 0 20px rgba(255,201,77,.5);transition:color .3s;
+}
+.hud .timer.warn{color:var(--red);text-shadow:0 0 22px rgba(251,113,133,.75);animation:timerBreath .565s ease-in-out infinite}
+@keyframes timerBreath{0%,100%{opacity:1}50%{opacity:.5}}
+.combo{display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:52px;opacity:0;transform:scale(.4);transition:opacity .2s,transform .25s var(--ease-back)}
+.combo.on{opacity:1;transform:scale(1)}
+.combo-row{display:flex;align-items:center;gap:2px;font-size:13.5px;font-weight:900;color:var(--gold-2)}
+.combo .fire{font-size:14px;filter:drop-shadow(0 0 8px rgba(255,120,40,.9))}
+.combo.pop{animation:comboPop .34s var(--ease-back)}
+@keyframes comboPop{0%{transform:scale(1)}40%{transform:scale(1.55) rotate(-6deg)}100%{transform:scale(1)}}
+.combo-bar{width:100%;height:3px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+.combo-bar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#ff9f43,var(--gold));box-shadow:0 0 8px rgba(255,159,67,.85);transition:width .08s linear,background .3s}
+.combo-bar.low i{background:linear-gradient(90deg,#f43f5e,#fb7185);box-shadow:0 0 10px rgba(251,113,133,.9)}
+
+.timebar{height:7px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);margin-top:2px;position:relative;z-index:20}
+.timebar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,var(--teal),var(--green) 45%,var(--gold) 80%,var(--gold-2));box-shadow:0 0 14px rgba(255,201,77,.55);transition:width .1s linear,background .4s}
+.timebar.warn i{background:linear-gradient(90deg,#ff9f43,var(--red));box-shadow:0 0 18px rgba(251,113,133,.8)}
+
+/* 题目 */
+.qzone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;min-height:0;position:relative;z-index:10}
+.question{display:flex;align-items:center;gap:14px;font-size:56px;font-weight:900;font-family:var(--num);font-variant-numeric:tabular-nums;text-shadow:0 8px 36px rgba(120,140,255,.4)}
+.question .op{font-size:36px;color:var(--teal);font-weight:800;transform:translateY(-4px)}
+.question .eq{font-size:36px;color:var(--text-mute);font-weight:800;transform:translateY(-4px)}
+.question .qm{color:var(--gold);animation:qmPulse 1.7s ease-in-out infinite}
+@keyframes qmPulse{50%{transform:scale(1.12);opacity:.75}}
+
+.answerbox{
+  min-width:180px;height:70px;border-radius:18px;display:grid;place-items:center;position:relative;
+  font-size:38px;font-weight:900;letter-spacing:8px;padding-left:8px;
+  font-family:var(--num);font-variant-numeric:tabular-nums;
+  background:linear-gradient(180deg,rgba(77,208,225,.14),rgba(77,208,225,.04));
+  box-shadow:inset 0 0 0 2px rgba(77,208,225,.5),0 0 34px rgba(77,208,225,.16);
+  color:#bff6ff;transition:box-shadow .18s,background .18s,color .18s,transform .12s;
+}
+.answerbox.correct{background:linear-gradient(180deg,rgba(74,222,128,.30),rgba(74,222,128,.10));box-shadow:inset 0 0 0 2px rgba(74,222,128,.95),0 0 46px rgba(74,222,128,.55);color:#dcffe8}
+.answerbox.wrong{background:linear-gradient(180deg,rgba(251,113,133,.30),rgba(251,113,133,.10));box-shadow:inset 0 0 0 2px rgba(251,113,133,.95),0 0 46px rgba(251,113,133,.55);color:#ffe0e5;animation:boxShake .34s cubic-bezier(.36,.07,.19,.97)}
+@keyframes boxShake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+.answerbox.squash{animation:squash .6s linear}
+@keyframes squash{0%{transform:scale(1,1)}16.67%{transform:scale(1.25,.875)}33.33%{transform:scale(1,1)}50%{transform:scale(1.125,.9375)}66.67%{transform:scale(1,1)}83.33%{transform:scale(1.0625,.96875)}100%{transform:scale(1,1)}}
+.answerbox .ghost{position:absolute;inset:0;display:grid;place-items:center;color:var(--green);opacity:0;pointer-events:none}
+
+/* 键盘 */
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;padding-bottom:4px;position:relative;z-index:20}
+.key{
+  height:56px;border:none;border-radius:15px;cursor:pointer;
+  font-family:var(--num);font-size:24px;font-weight:800;color:var(--text);
+  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.045));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.13),0 4px 0 rgba(0,0,0,.30);
+  transition:transform .06s,box-shadow .06s,background .1s;
+  display:grid;place-items:center;position:relative;overflow:hidden;
+}
+.key:active,.key.press{transform:translateY(3px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 1px 0 rgba(0,0,0,.30);background:rgba(255,255,255,.20)}
+.key.del{font-size:19px;color:var(--red);background:linear-gradient(180deg,rgba(251,113,133,.16),rgba(251,113,133,.05))}
+.key.ok{font-size:20px;color:#0d2b16;background:linear-gradient(180deg,#86efac,var(--green) 55%,#22c55e);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 4px 0 #15803d}
+.key .ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.5);transform:scale(0);animation:ripple .45s ease-out forwards;pointer-events:none}
+@keyframes ripple{to{transform:scale(3.2);opacity:0}}
+
+.dots{display:flex;justify-content:center;gap:6px;padding:9px 0 18px;flex-wrap:wrap;position:relative;z-index:20}
+.dots i{width:7px;height:7px;border-radius:99px;background:rgba(255,255,255,.16);transition:all .25s var(--ease-out)}
+.dots i.done{background:var(--green);box-shadow:0 0 8px rgba(74,222,128,.7)}
+.dots i.now{background:var(--gold);width:18px;box-shadow:0 0 12px rgba(255,201,77,.9)}
+.dots i.hit{animation:dotHit .4s var(--ease-back)}
+@keyframes dotHit{0%{transform:scale(1)}45%{transform:scale(2.1)}100%{transform:scale(1)}}
+
+/* 结算面板 */
+#panel{
+  position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;padding:0 17px 22px;
+  opacity:0;pointer-events:none;transition:opacity .3s;
+  background:radial-gradient(circle at 50% 42%,rgba(20,26,70,.92),rgba(4,6,18,.97));
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+}
+#panel.on{opacity:1;pointer-events:auto}
+.panel{
+  width:100%;border-radius:26px;padding:24px 20px 20px;
+  background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.028));
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.13),0 30px 70px rgba(0,0,0,.55);
+  text-align:center;position:relative;overflow:hidden;
+  animation:panelIn .5s var(--ease-back) both;
+}
+@keyframes panelIn{from{transform:translateY(40px) scale(.94);opacity:0}to{transform:none;opacity:1}}
+.panel::before{content:"";position:absolute;top:-60%;left:-30%;width:160%;height:120%;background:radial-gradient(closest-side,rgba(255,201,77,.20),transparent 70%);pointer-events:none}
+.stars{display:flex;justify-content:center;gap:8px;font-size:38px;line-height:1;margin-bottom:10px;height:56px;align-items:center}
+.stars span{opacity:0;transform:scale(0) rotate(-60deg);filter:drop-shadow(0 0 18px rgba(255,201,77,.9));display:inline-block}
+.stars span.on{animation:starPop .55s var(--ease-back) forwards}
+@keyframes starPop{0%{opacity:0;transform:scale(0) rotate(-60deg)}55%{opacity:1;transform:scale(1.35) rotate(8deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
+.stars span.off{opacity:.16;transform:scale(.82);filter:grayscale(1)}
+.panel h2{font-size:23px;font-weight:900;letter-spacing:2px;margin-bottom:3px}
+.panel .sub{font-size:11px;color:var(--text-dim);letter-spacing:2px;margin-bottom:16px;font-weight:700}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px}
+.stat{background:rgba(0,0,0,.26);border-radius:14px;padding:9px 8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);animation:statIn .45s var(--ease-out) both}
+.stat:nth-child(1){animation-delay:.10s}.stat:nth-child(2){animation-delay:.16s}
+.stat:nth-child(3){animation-delay:.22s}.stat:nth-child(4){animation-delay:.28s}
+@keyframes statIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.stat b{display:block;font-size:18px;font-weight:900;font-variant-numeric:tabular-nums;color:#fff}
+.stat b.g{color:var(--green)}.stat b.y{color:var(--gold)}
+.stat span{font-size:9.5px;color:var(--text-dim);font-weight:800;letter-spacing:1px}
+.rewards{display:flex;gap:9px;margin-bottom:16px}
+.reward{flex:1;border-radius:14px;padding:9px 6px;background:linear-gradient(180deg,rgba(255,201,77,.16),rgba(255,201,77,.04));box-shadow:inset 0 0 0 1px rgba(255,201,77,.32);animation:statIn .45s var(--ease-out) both;animation-delay:.34s}
+.reward b{display:block;font-size:15px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums}
+.reward span{font-size:9.5px;color:#e8c98a;font-weight:800}
+.puzzle-strip{margin-top:14px;display:flex;align-items:center;gap:9px;justify-content:center;font-size:10px;color:var(--text-dim);font-weight:800;letter-spacing:1px}
+.puzzle-strip .mini{display:flex;gap:3px}
+.puzzle-strip .mini i{width:13px;height:13px;border-radius:4px;background:var(--card-hi);transition:all .4s var(--ease-back)}
+.puzzle-strip .mini i.on{background:linear-gradient(140deg,#2b2a7a,#8b5cf6);box-shadow:0 0 10px rgba(139,92,246,.7)}
+.puzzle-strip .mini i.new{animation:pieceIn .6s var(--ease-back)}
+@keyframes pieceIn{0%{transform:scale(0) rotate(180deg)}60%{transform:scale(1.5) rotate(-10deg)}100%{transform:scale(1) rotate(0)}}
+
+/* 底部控制 */
+.controls{display:flex;gap:9px;align-items:center;flex-wrap:wrap;justify-content:center}
+.ctl{
+  border:none;font-family:var(--font);cursor:pointer;font-weight:800;font-size:12px;
+  padding:10px 17px;border-radius:13px;
+  background:var(--card);color:var(--text);box-shadow:inset 0 0 0 1px var(--line);
+  transition:transform .1s,background .15s;
+  display:flex;align-items:center;gap:6px;
+}
+.ctl:hover{background:var(--card-hi)}
+.ctl:active{transform:scale(.95)}
+.ctl.primary{
+  background:linear-gradient(180deg,#ffd970,var(--gold) 55%,#f0a92e);color:#1a1030;
+  box-shadow:0 4px 0 #a86a12,0 8px 20px rgba(255,180,60,.3);
+}
+.ctl.primary:active{transform:translateY(3px);box-shadow:0 1px 0 #a86a12}
+
+.hint{font-size:10.5px;color:var(--text-mute);font-weight:700;letter-spacing:.5px;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ══════════ 侧栏 ══════════ -->
+  <aside class="side">
+    <div>
+      <h1>激励演示台</h1>
+      <div class="sub">MULTI · RUSH · JUICE LAB</div>
+    </div>
+
+    <div class="groups" id="groups"></div>
+  </aside>
+
+  <!-- ══════════ 舞台 ══════════ -->
+  <div class="stagewrap">
+    <div id="stage">
+      <canvas id="fx"></canvas>
+      <div id="flash"></div>
+      <div id="hurry">快 一 点 ！</div>
+
+      <div class="hud">
+        <div class="lv">1-3</div>
+        <div class="timer" id="timer">00:42.35</div>
+        <div class="combo" id="combo">
+          <div class="combo-row"><span class="fire">🔥</span><span id="comboNum">×2</span></div>
+          <div class="combo-bar" id="comboBar"><i id="comboFill"></i></div>
+        </div>
+      </div>
+
+      <div class="timebar" id="timebar"><i id="timefill"></i></div>
+
+      <div class="qzone">
+        <div class="question">
+          <span>7</span><span class="op">×</span><span>8</span><span class="eq">=</span><span class="qm">?</span>
+        </div>
+        <div class="answerbox" id="answerbox">
+          <span id="answerText">56</span>
+          <span class="ghost" id="ghost"></span>
+        </div>
+      </div>
+
+      <div class="keypad" id="keypad">
+        <button class="key">1</button><button class="key">2</button><button class="key">3</button>
+        <button class="key">4</button><button class="key">5</button><button class="key">6</button>
+        <button class="key">7</button><button class="key">8</button><button class="key">9</button>
+        <button class="key del">⌫</button><button class="key">0</button><button class="key ok">✓</button>
+      </div>
+
+      <div class="dots" id="dots"></div>
+
+      <!-- 结算面板 -->
+      <div id="panel">
+        <div class="panel">
+          <div class="stars" id="stars"><span>⭐</span><span>⭐</span><span>⭐</span></div>
+          <h2 id="panelTitle">关卡通过！</h2>
+          <div class="sub">1-3 · 星空罗盘</div>
+          <div class="stats">
+            <div class="stat"><b class="y">38.42s</b><span>用 时</span></div>
+            <div class="stat"><b class="g">12 / 12</b><span>正 确</span></div>
+            <div class="stat"><b>3.20s</b><span>平 均 速 度</span></div>
+            <div class="stat"><b>1.84s</b><span>最 快 一 题</span></div>
+          </div>
+          <div class="rewards">
+            <div class="reward"><b>🧩 +1</b><span>拼图碎片</span></div>
+            <div class="reward"><b>🪙 +12</b><span>时间金币</span></div>
+          </div>
+          <div class="puzzle-strip">
+            <span>星空罗盘</span>
+            <div class="mini" id="mini"></div>
+            <span id="miniCount">3 / 6</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="ctl primary" id="replay">↻ 重播</button>
+      <button class="ctl" id="auto">▶ 自动连播</button>
+      <button class="ctl" id="reset">⟲ 重置舞台</button>
+      <button class="ctl" id="sound">🔊 音效</button>
+    </div>
+    <div class="hint" id="hint">点击左侧任意激励事件</div>
+  </div>
+</div>
+
+<script src="src/fx.js"></script>
+<script src="src/audio.js"></script>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ══════════════════════════════════════════════════════
+ *  演示事件清单
+ * ══════════════════════════════════════════════════════ */
+const GROUPS = [
+  {
+    name: '答题瞬间',
+    items: [
+      { id: 'key',   icon: '⌨️', label: '按键涟漪',   fn: fxKey },
+      { id: 'correct', icon: '✅', label: '答对',     fn: fxCorrect },
+      { id: 'fast',  icon: '⚡', label: '极速答对',   fn: fxFast },
+      { id: 'wrong', icon: '❌', label: '答错',       fn: fxWrong },
+    ],
+  },
+  {
+    name: '连击系统',
+    items: [
+      { id: 'combo2', icon: '🔥', label: '连击 ×2',   fn: () => fxCombo(2) },
+      { id: 'combo3', icon: '🔥', label: '连击 ×3',   fn: () => fxCombo(3) },
+      { id: 'combo5', icon: '💥', label: '连击 ×5',   fn: () => fxCombo(5) },
+      { id: 'comboBreak', icon: '💨', label: '连击断裂', fn: fxComboBreak },
+    ],
+  },
+  {
+    name: '进度与时间',
+    items: [
+      { id: 'dot',   icon: '🟢', label: '进度点点亮', fn: fxDot },
+      { id: 'warn',  icon: '⏰', label: '倒计时警告', fn: fxWarn },
+      { id: 'coin',  icon: '🪙', label: '金币奖励',   fn: fxCoin },
+    ],
+  },
+  {
+    name: '结算',
+    items: [
+      { id: 'clear3', icon: '🌟', label: '三星通过',  fn: () => fxClear(3) },
+      { id: 'clear2', icon: '⭐', label: '二星通过',  fn: () => fxClear(2) },
+      { id: 'perfect', icon: '🏆', label: '完美通过', fn: fxPerfect },
+      { id: 'fail',  icon: '💀', label: '失败',       fn: fxFail },
+    ],
+  },
+  {
+    name: '拼图',
+    items: [
+      { id: 'piece', icon: '🧩', label: '碎片飞入',   fn: fxPiece },
+      { id: 'puzzle', icon: '🎉', label: '拼图集齐',  fn: fxPuzzleDone },
+    ],
+  },
+];
+
+/* ══════════════════════════════════════════════════════
+ *  舞台状态
+ * ══════════════════════════════════════════════════════ */
+const State = {
+  combo: 0,
+  comboTimer: 0,
+  comboWindow: 10000,
+  raf: 0,
+  last: 0,
+  running: false,
+};
+
+function resetStage() {
+  FX.clear();
+  State.combo = 0;
+  State.comboTimer = 0;
+  $('#answerbox').className = 'answerbox';
+  $('#answerText').textContent = '';
+  $('#ghost').textContent = '';
+  $('#ghost').style.opacity = '0';
+  $('#combo').classList.remove('on', 'pop');
+  $('#comboNum').textContent = '×0';
+  $('#comboFill').style.width = '100%';
+  $('#comboBar').classList.remove('low');
+  $('#timer').classList.remove('warn');
+  $('#timebar').classList.remove('warn');
+  $('#timefill').style.width = '100%';
+  $('#hurry').classList.remove('on');
+  $('#panel').classList.remove('on');
+  $('#stars').querySelectorAll('span').forEach((s) => (s.className = ''));
+  $('#mini').innerHTML = '';
+  for (let i = 0; i < 6; i++) $('#mini').appendChild(document.createElement('i'));
+  $('#miniCount').textContent = '3 / 6';
+  document.querySelectorAll('.fxbtn').forEach((b) => b.classList.remove('on'));
+}
+
+function setCombo(n) {
+  State.combo = n;
+  State.comboTimer = State.comboWindow;
+  const el = $('#combo');
+  el.classList.add('on');
+  $('#comboNum').textContent = '×' + n;
+  el.querySelector('.fire').textContent = n >= 5 ? '💥' : n >= 3 ? '🔥🔥' : '🔥';
+  el.classList.remove('pop');
+  void el.offsetWidth;
+  el.classList.add('pop');
+  $('#comboFill').style.width = '100%';
+  $('#comboBar').classList.remove('low');
+}
+
+/* ══════════════════════════════════════════════════════
+ *  各个激励事件
+ * ══════════════════════════════════════════════════════ */
+function fxKey() {
+  const keys = document.querySelectorAll('.key');
+  const k = keys[Math.floor(Math.random() * 9)];
+  k.classList.add('press');
+
+  const r = document.createElement('span');
+  r.className = 'ripple';
+  const rect = k.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height);
+  r.style.width = r.style.height = size + 'px';
+  r.style.left = '50%';
+  r.style.top = '50%';
+  r.style.marginLeft = r.style.marginTop = -size / 2 + 'px';
+  k.appendChild(r);
+  setTimeout(() => r.remove(), 460);
+
+  setTimeout(() => k.classList.remove('press'), 90);
+  SFX.play(SFX.ID.KEY, { vol: 0.35 });
+  $('#answerText').textContent = '5';
+  setTimeout(() => ($('#answerText').textContent = '56'), 120);
+}
+
+function fxCorrect() {
+  const box = $('#answerbox');
+  const p = FX.toLocal(box);
+  $('#answerText').textContent = '56';
+
+  box.classList.add('correct');
+  box.classList.remove('squash');
+  void box.offsetWidth;
+  box.classList.add('squash');
+
+  FX.burst(p.x, p.y, {
+    count: 22, colors: ['#4ade80', '#a7f3d0', '#22c55e', '#ffd970'],
+    speed: [140, 360], gravity: 620, size: [1.8, 4.8], life: [0.42, 0.95], glow: true,
+  });
+  FX.ring(p.x, p.y, { r0: 26, r1: 140, life: 0.55, color: '#4ade80', width: 4, alpha: 0.95 });
+  FX.beam(p.x, p.y, { count: 8, r0: 30, r1: 90, len: 46, life: 0.42, color: '#fff6cc', width: 2.6, alpha: 0.85 });
+
+  $('#stage').animate(
+    [{ transform: 'scale(1)' }, { transform: 'scale(1.012)' }, { transform: 'scale(1)' }],
+    { duration: 190, easing: 'ease-out' }
+  );
+
+  SFX.play(SFX.ID.CORRECT, { vol: 0.58 });
+  setCombo(1);
+}
+
+function fxFast() {
+  const box = $('#answerbox');
+  const p = FX.toLocal(box);
+  $('#answerText').textContent = '56';
+
+  box.classList.add('correct');
+  box.classList.remove('squash');
+  void box.offsetWidth;
+  box.classList.add('squash');
+
+  FX.burst(p.x, p.y, {
+    count: 40, colors: ['#ffd970', '#fff6cc', '#ff9f43', '#4ade80'],
+    speed: [180, 500], gravity: 640, size: [1.8, 5.2], life: [0.45, 1.0], glow: true,
+  });
+  FX.ring(p.x, p.y, { r0: 26, r1: 200, life: 0.6, color: '#ffd970', width: 5, alpha: 1 });
+  FX.beam(p.x, p.y, { count: 14, r0: 30, r1: 100, len: 54, life: 0.46, color: '#fff6cc', width: 3, alpha: 0.9 });
+  FX.text(p.x, p.y + 74, '极速！', { size: 24, color: '#ffd970', life: 0.95, vy: -46, g: -30, glow: true });
+
+  SFX.play(SFX.ID.CORRECT, { vol: 0.58 });
+  setTimeout(() => SFX.play(SFX.ID.PERFECT, { vol: 0.5 }), 90);
+
+  $('#flash').style.background = 'radial-gradient(circle at 50% 45%,rgba(255,215,110,.55),transparent 62%)';
+  FX.flash($('#flash'), 'radial-gradient(circle at 50% 45%,rgba(255,215,110,.55),transparent 62%)', 380);
+
+  setCombo(2);
+}
+
+function fxWrong() {
+  const box = $('#answerbox');
+  const p = FX.toLocal(box);
+  $('#answerText').textContent = '54';
+
+  box.classList.add('wrong');
+  FX.shake($('#stage'), 13, 430);
+
+  FX.burst(p.x, p.y, {
+    count: 26, colors: ['#fb7185', '#f43f5e', '#fda4af'],
+    speed: [80, 300], gravity: 1100, size: [1.6, 4.2], life: [0.5, 1.0], shape: 'square', glow: true,
+  });
+
+  const g = $('#ghost');
+  g.textContent = '56';
+  g.style.opacity = '0';
+  g.animate(
+    [{ transform: 'translateY(-46px) scale(1.5)', opacity: 0 },
+     { transform: 'translateY(0) scale(1)', opacity: 1 }],
+    { duration: 320, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'forwards' }
+  );
+
+  SFX.play(SFX.ID.WRONG, { vol: 0.72 });
+  setTimeout(() => SFX.play(SFX.ID.THUD, { vol: 0.5 }), 70);
+
+  // 断连击
+  setTimeout(() => {
+    FX.burst(FX.toLocal($('#combo')).x, FX.toLocal($('#combo')).y, {
+      count: 22, colors: ['#64748b', '#94a3b8', '#475569'],
+      speed: [50, 200], gravity: 700, size: [1.4, 3.2], life: [0.5, 1.0], shape: 'square', glow: false,
+    });
+    SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.45 });
+    $('#combo').classList.remove('on');
+  }, 140);
+}
+
+function fxCombo(n) {
+  setCombo(n);
+  SFX.playCombo(n);
+  const p = FX.toLocal($('#combo'));
+  FX.burst(p.x, p.y, {
+    count: Math.min(30, 6 + n * 4),
+    colors: ['#ff9f43', '#ffd970', '#fff6cc'],
+    speed: [60, 200], gravity: -60, size: [1.4, 3.4], life: [0.35, 0.7], shape: 'spark', glow: true,
+  });
+}
+
+function fxComboBreak() {
+  setCombo(4);
+  setTimeout(() => {
+    const p = FX.toLocal($('#combo'));
+    FX.burst(p.x, p.y, {
+      count: 26, colors: ['#64748b', '#94a3b8', '#475569'],
+      speed: [60, 240], gravity: 760, size: [1.4, 3.4], life: [0.5, 1.1], shape: 'square', glow: false,
+    });
+    SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.5 });
+    $('#combo').classList.remove('on');
+    $('#comboFill').style.width = '0%';
+  }, 500);
+}
+
+function fxDot() {
+  const dots = $('#dots');
+  if (!dots.children.length) for (let i = 0; i < 12; i++) dots.appendChild(document.createElement('i'));
+  const idx = [...dots.children].findIndex((d) => !d.classList.contains('done'));
+  if (idx < 0) return;
+  [...dots.children].forEach((d, i) => {
+    d.className = i < idx ? 'done' : i === idx ? 'now' : '';
+  });
+  const el = dots.children[idx];
+  el.classList.add('hit');
+  setTimeout(() => el.classList.remove('hit'), 420);
+  SFX.play(SFX.ID.KEY, { vol: 0.28, rate: 1.3 });
+}
+
+function fxWarn() {
+  $('#timer').classList.add('warn');
+  $('#timebar').classList.add('warn');
+  $('#hurry').classList.add('on');
+  $('#timefill').style.width = '12%';
+
+  let t = 0;
+  const iv = setInterval(() => {
+    t++;
+    SFX.play(SFX.ID.KEY, { vol: 0.3, rate: 1.35 });
+    if (t > 5) {
+      clearInterval(iv);
+      $('#timer').classList.remove('warn');
+      $('#timebar').classList.remove('warn');
+      $('#hurry').classList.remove('on');
+      $('#timefill').style.width = '100%';
+    }
+  }, 620);
+}
+
+function fxCoin() {
+  const p = FX.toLocal($('#answerbox'));
+  for (let i = 0; i < 5; i++) {
+    setTimeout(() => {
+      FX.burst(p.x + (Math.random() - 0.5) * 90, p.y + 40, {
+        count: 10, colors: ['#ffd970', '#fff6cc', '#ff9f43'],
+        speed: [40, 170], gravity: 460, size: [1.6, 3.8], life: [0.45, 0.9], glow: true,
+      });
+      SFX.play(SFX.ID.TAP, { vol: 0.4, rate: 1.15 + i * 0.08 });
+    }, i * 90);
+  }
+}
+
+async function fxClear(stars) {
+  $('#panel').classList.add('on');
+  $('#panelTitle').textContent = '关卡通过！';
+  SFX.play(SFX.ID.LEVEL_CLEAR, { vol: 0.62 });
+
+  const starEls = $('#stars').querySelectorAll('span');
+  for (let i = 0; i < 3; i++) {
+    const s = starEls[i];
+    s.className = '';
+    if (i < stars) {
+      s.classList.add('on');
+      const p = FX.toLocal(s);
+      FX.burst(p.x, p.y, {
+        count: 16, colors: ['#ffd970', '#fff6cc', '#ff9f43'],
+        speed: [80, 240], gravity: 520, size: [1.6, 4], life: [0.4, 0.85], shape: 'star', glow: true,
+      });
+      FX.ring(p.x, p.y, { r0: 8, r1: 76, life: 0.45, color: '#ffd970', width: 3 });
+      SFX.play(SFX.ID.STAR, { vol: 0.5, rate: 1 + i * 0.12 });
+    } else {
+      s.classList.add('off');
+    }
+    await sleep(190);
+  }
+
+  // 迷你拼图
+  const mini = $('#mini');
+  mini.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const it = document.createElement('i');
+    if (i < 3) it.classList.add('on');
+    mini.appendChild(it);
+  }
+
+  if (stars >= 3) {
+    await sleep(140);
+    FX.confetti({ count: 110 });
+    SFX.play(SFX.ID.PERFECT, { vol: 0.55 });
+    $('#flash').style.background = 'radial-gradient(circle at 50% 38%,rgba(255,215,110,.7),transparent 60%)';
+    FX.flash($('#flash'), 'radial-gradient(circle at 50% 38%,rgba(255,215,110,.7),transparent 60%)', 520);
+  }
+}
+
+async function fxPerfect() {
+  await fxClear(3);
+  await sleep(220);
+  FX.confetti({ count: 160 });
+  FX.ring(FX.size.w / 2, FX.size.h / 2, { r0: 20, r1: 380, life: 0.95, color: '#ffd970', width: 7, alpha: 1 });
+  SFX.play(SFX.ID.PUZZLE_DONE, { vol: 0.72 });
+  $('#flash').style.background = 'radial-gradient(circle at 50% 45%,rgba(255,240,190,.9),transparent 55%)';
+  FX.flash($('#flash'), 'radial-gradient(circle at 50% 45%,rgba(255,240,190,.9),transparent 55%)', 700);
+}
+
+async function fxFail() {
+  $('#panel').classList.add('on');
+  $('#panelTitle').textContent = '再试一次';
+  $('#stars').querySelectorAll('span').forEach((s) => (s.className = 'off'));
+
+  FX.shake($('#stage'), 18, 620);
+  SFX.play(SFX.ID.FAIL, { vol: 0.65 });
+  await sleep(140);
+  SFX.play(SFX.ID.TIMEOUT, { vol: 0.5 });
+
+  const p = FX.toLocal($('#answerbox'));
+  FX.burst(p.x, p.y, {
+    count: 30, colors: ['#64748b', '#475569', '#334155'],
+    speed: [60, 260], gravity: 900, size: [1.6, 4], life: [0.6, 1.2], shape: 'square', glow: false,
+  });
+}
+
+async function fxPiece() {
+  $('#panel').classList.add('on');
+  $('#panelTitle').textContent = '关卡通过！';
+  $('#stars').querySelectorAll('span').forEach((s, i) => (s.className = i < 3 ? 'on' : 'off'));
+
+  const mini = $('#mini');
+  mini.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const it = document.createElement('i');
+    if (i < 3) it.classList.add('on');
+    mini.appendChild(it);
+  }
+  $('#miniCount').textContent = '4 / 6';
+
+  await sleep(260);
+  const target = mini.children[3];
+  const to = FX.toLocal(target);
+  const from = { x: FX.size.w / 2, y: FX.size.h * 0.28 };
+
+  for (let k = 0; k < 16; k++) {
+    const t = k / 16;
+    const x = from.x + (to.x - from.x) * t;
+    const y = from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 70;
+    setTimeout(() => {
+      FX.burst(x, y, {
+        count: 2, colors: ['#a78bfa', '#c4b5fd', '#ffd970'],
+        speed: [10, 60], gravity: 80, size: [1.4, 3], life: [0.3, 0.6], glow: true,
+      });
+    }, k * 24);
+  }
+
+  SFX.play(SFX.ID.PUZZLE_FLY, { vol: 0.6 });
+  target.classList.add('on', 'new');
+  setTimeout(() => target.classList.remove('new'), 700);
+}
+
+async function fxPuzzleDone() {
+  $('#panel').classList.add('on');
+  $('#panelTitle').textContent = '🏆 藏宝图集齐！';
+  $('#stars').querySelectorAll('span').forEach((s) => (s.className = 'on'));
+
+  const mini = $('#mini');
+  mini.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const it = document.createElement('i');
+    it.classList.add('on');
+    mini.appendChild(it);
+  }
+  $('#miniCount').textContent = '6 / 6';
+
+  await sleep(300);
+  FX.confetti({ count: 150 });
+  FX.ring(FX.size.w / 2, FX.size.h / 2, { r0: 20, r1: 360, life: 0.95, color: '#ffd970', width: 6, alpha: 1 });
+  SFX.play(SFX.ID.PUZZLE_DONE, { vol: 0.72 });
+  $('#flash').style.background = 'radial-gradient(circle at 50% 45%,rgba(255,240,190,.85),transparent 55%)';
+  FX.flash($('#flash'), 'radial-gradient(circle at 50% 45%,rgba(255,240,190,.85),transparent 55%)', 700);
+}
+
+/* ══════════════════════════════════════════════════════
+ *  连击窗口 tick（演示用：自动递减）
+ * ══════════════════════════════════════════════════════ */
+function tick(now) {
+  const dt = Math.min(64, now - State.last) / 1000;
+  State.last = now;
+
+  if (State.comboTimer > 0) {
+    const drain = (dt * (7 - Math.min(State.combo, 7))) / 6;
+    State.comboTimer -= drain;
+    if (State.comboTimer <= 0) {
+      State.comboTimer = 0;
+      $('#combo').classList.remove('on');
+      $('#comboFill').style.width = '0%';
+    } else {
+      const frac = State.comboTimer / State.comboWindow;
+      $('#comboFill').style.width = (frac * 100).toFixed(1) + '%';
+      $('#comboBar').classList.toggle('low', frac < 0.28);
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ══════════════════════════════════════════════════════
+ *  UI 构建
+ * ══════════════════════════════════════════════════════ */
+let current = null;
+
+function buildUI() {
+  const wrap = $('#groups');
+  wrap.innerHTML = '';
+
+  GROUPS.forEach((g) => {
+    const div = document.createElement('div');
+    div.className = 'group';
+    div.innerHTML = `<h2>${g.name}</h2>`;
+
+    const btns = document.createElement('div');
+    btns.className = 'btns' + (g.items.length === 1 ? ' one' : '');
+
+    g.items.forEach((it) => {
+      const b = document.createElement('button');
+      b.className = 'fxbtn';
+      b.dataset.id = it.id;
+      b.innerHTML = `<i>${it.icon}</i><span>${it.label}</span>`;
+      b.onclick = () => play(it.id);
+      btns.appendChild(b);
+    });
+
+    div.appendChild(btns);
+    wrap.appendChild(div);
+  });
+}
+
+async function play(id) {
+  const item = GROUPS.flatMap((g) => g.items).find((i) => i.id === id);
+  if (!item) return;
+
+  current = id;
+  document.querySelectorAll('.fxbtn').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
+  $('#hint').textContent = `▶ ${item.label}`;
+
+  resetStage();
+  await sleep(60);
+  item.fn();
+}
+
+/* ══════════════════════════════════════════════════════
+ *  启动
+ * ══════════════════════════════════════════════════════ */
+function boot() {
+  FX.init($('#fx'));
+  SFX.preload();
+  buildUI();
+  resetStage();
+
+  $('#replay').onclick = () => current && play(current);
+  $('#reset').onclick = () => { resetStage(); $('#hint').textContent = '舞台已重置'; };
+  $('#sound').onclick = () => {
+    SFX.setEnabled(!SFX.enabled);
+    $('#sound').textContent = SFX.enabled ? '🔊 音效' : '🔇 静音';
+  };
+
+  let autoRunning = false;
+  $('#auto').onclick = async () => {
+    if (autoRunning) return;
+    autoRunning = true;
+    $('#auto').textContent = '⏸ 连播中…';
+    const all = GROUPS.flatMap((g) => g.items);
+    for (const it of all) {
+      await play(it.id);
+      await sleep(1500);
+    }
+    autoRunning = false;
+    $('#auto').textContent = '▶ 自动连播';
+  };
+
+  State.last = performance.now();
+  requestAnimationFrame(tick);
+
+  window.addEventListener('pointerdown', () => SFX.preload(), { once: true });
+  console.log('%c激励演示台 已就绪', 'color:#ffc94d;font-weight:900;font-size:14px');
+}
+
+boot();
+</script>
+</body>
+</html>

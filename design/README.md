@@ -1,0 +1,36 @@
+# MultiRush · 藏宝群岛
+
+面向小学二、三年级的 iPhone／iPad 乘法速算游戏。孩子从藏宝地图选择章节，限时答题，全对过关。每关首次通过会点亮一块拼图。设计以「藏宝群岛」作为地图场景，六章沿航线推进，罗盘、金色航标和确认键共用奖励色。
+
+## 评审与开发入口
+
+| 内容 | 文件 |
+| --- | --- |
+| iPhone 竖屏、iPad 横屏总览 | [效果图](screens/01-device-overview.png) · [矢量原稿](screens/01-device-overview.svg) |
+| 选关、通关、失败回顾、收集册 | [效果图](screens/02-game-flow.png) · [矢量原稿](screens/02-game-flow.svg) |
+| iPad 日间／夜间与宽屏场景 | [效果图](screens/03-day-night.png) · [矢量原稿](screens/03-day-night.svg) |
+| 可点选的交互原型 | [preview.html](preview.html) |
+| 10 个动效，可逐项重播 | [motion/index.html](motion/index.html) |
+| 实现约定 | [HANDOFF.md](HANDOFF.md) |
+
+原型从已完成两关的示例存档开始。可体验切换主题、查看关卡、开始答题及结算。原型使用固定演示题，计时、音效开关和奖励显示用于验证界面，声音未接入。正式题库、难度、声音、存档和章节解锁由现有游戏引擎接入。原型里的错题本与统计仍显示为开发中。效果图是独立矢量画板，和交互原型共用插画、图标、主要颜色和页面布局，局部间距以该设备上的实现为准。
+
+### 原型直达
+
+| 场景 | 路径 |
+| --- | --- |
+| 藏宝地图 | `preview.html?theme=day` |
+| 夜间选关 | `preview.html?screen=levels&theme=night` |
+| 答题，已经键入两位答案 | `preview.html?screen=play&state=typing&theme=night` |
+| 剩 1.42 秒 | `preview.html?screen=play&state=urgent&theme=night` |
+| 通过／答错／超时 | `?screen=result&theme=day` · `?screen=result&state=wrong` · `?screen=result&state=timeout` |
+| 拼图收集册 | `preview.html?screen=album&theme=day` |
+
+直达答题画面初始冻结，按数字、删除或确认后开始运行演示计时。从地图进入关卡时按正常时序运行。
+
+## 素材目录
+
+- `assets/scenes/` 收录日夜地图、背景等高线和山海星图。地图 SVG 使用 620 × 730 画板。航线与章节热点须共享坐标系。
+- `assets/chapters/` 收录六章插画。每张 SVG 为 320 × 180，可供关卡徽章与 3 列 × 2 行拼图共用。
+- `assets/icons/` 提供独立 SVG、合并图标库、罗盘、实色奖励星与拼图碎片。功能图标默认用 `currentColor`，按主题着色。
+- `motion/` 提供 CSS 关键帧与独立的拼图飞入演示脚本，原生实现可复用动作和时序。

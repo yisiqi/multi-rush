@@ -1,0 +1,29 @@
+main > h1 { font-size: clamp(28px,5vw,44px); letter-spacing: -.04em; }
+.intro { color: var(--muted); margin-bottom: 14px; }
+.sample-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; }
+.sample { position: relative; min-width: 0; min-height: 118px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--surface); text-align: left; overflow: hidden; }
+.sample:hover { border-color: var(--teal); }
+.sample-top { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; }
+.sample-top small { color: var(--muted); }
+.sample-body { background: var(--inset); border-radius: 8px; min-height: 77px; margin-top: 4px; display: flex; justify-content: center; align-items: center; gap: 9px; position: relative; }
+.sample-body .key { min-width: 52px; min-height: 47px; display: grid; place-items: center; font-size: 25px; }
+.sample-body .answer { margin: 0; min-height: 44px; font-size: 25px; }
+.sample-body .equation { font-size: 35px; gap: 9px; }
+.sample-body .combo { flex: 0 1 auto; font-size: 23px; }
+.sample-body .timer-block b { font-size: 27px; text-align: left; }
+.sample-body .result-stars { margin: 0; }
+.sample-body .result-stars img { width: 25px; height: 25px; }
+.sample-body .result-stars img:nth-child(2) { width: 32px; height: 32px; }
+.sample-body .result-stars.motion-stars img { animation: starReveal 320ms var(--ease-pop) both; }
+.sample-body .result-stars.motion-stars img:nth-child(2) { animation-delay: 85ms; }
+.sample-body .result-stars.motion-stars img:nth-child(3) { animation-delay: 170ms; }
+.sample-body .unlock { display: grid; place-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); }
+.sample-body .unlock.revealed { color: var(--teal); }
+.sample-body .unlock img { width: 20px; height: 20px; }
+.flight-track { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; width: min(74%,231px); }
+.flight-track img, .flight-track .slot { width: 31px; height: 31px; border: 1px dashed var(--line-strong); border-radius: 5px; object-fit: cover; }
+.flight-track .slot.landed { background: url(../assets/chapters/01-compass.svg) left center/cover; border: none; }
+.flight-piece { position: absolute; z-index: 1; width: 31px; height: 31px; pointer-events: none; }
+@media(max-width: 760px) { .sample-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width: 365px) { .sample-grid { grid-template-columns: 1fr; } }
+@media(prefers-reduced-motion:reduce) { .sample-body .result-stars img { animation: none !important; } }

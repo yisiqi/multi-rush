@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>乘法竞速赛 · 视觉原型</title>
+<style>
+  /* ============ 设计变量 ============ */
+  :root{
+    --bg-0:#070a1c;
+    --bg-1:#0e1233;
+    --bg-2:#171a45;
+    --card:rgba(255,255,255,.055);
+    --card-hi:rgba(255,255,255,.10);
+    --line:rgba(255,255,255,.10);
+    --gold:#ffc94d;
+    --gold-2:#ff9f43;
+    --teal:#4dd0e1;
+    --green:#4ade80;
+    --red:#fb7185;
+    --purple:#a78bfa;
+    --text:#eef1ff;
+    --text-dim:#8b93c4;
+    --radius:20px;
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    font-family:var(--font);
+    background:
+      radial-gradient(1200px 700px at 15% -10%, #2a2170 0%, transparent 55%),
+      radial-gradient(1000px 600px at 90% 110%, #123a52 0%, transparent 55%),
+      linear-gradient(160deg,var(--bg-0) 0%,var(--bg-1) 45%,var(--bg-2) 100%);
+    color:var(--text);
+    overflow:hidden;
+    display:flex;align-items:center;justify-content:center;
+  }
+  /* 星空 */
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;
+    background-image:
+      radial-gradient(1.4px 1.4px at 12% 18%,#fff,transparent),
+      radial-gradient(1.2px 1.2px at 28% 72%,#cfe4ff,transparent),
+      radial-gradient(1.6px 1.6px at 46% 12%,#fff,transparent),
+      radial-gradient(1.1px 1.1px at 62% 88%,#ffe9b0,transparent),
+      radial-gradient(1.5px 1.5px at 78% 34%,#fff,transparent),
+      radial-gradient(1.2px 1.2px at 88% 66%,#cfe4ff,transparent),
+      radial-gradient(1.3px 1.3px at 8% 88%,#fff,transparent),
+      radial-gradient(1.1px 1.1px at 36% 42%,#fff,transparent),
+      radial-gradient(1.4px 1.4px at 70% 8%,#fff,transparent),
+      radial-gradient(1.2px 1.2px at 54% 58%,#ffe9b0,transparent);
+    animation:twinkle 5s ease-in-out infinite alternate;
+  }
+  @keyframes twinkle{from{opacity:.28}to{opacity:.6}}
+
+  /* ============ 舞台 ============ */
+  .stage{
+    position:relative;width:min(430px,100vw);height:min(880px,100vh);
+    display:flex;flex-direction:column;
+    padding:0 18px;
+  }
+  .screen{display:none;flex:1;flex-direction:column;min-height:0}
+  .screen.on{display:flex}
+
+  /* ============ 通用 ============ */
+  .btn{
+    border:none;font-family:var(--font);font-weight:800;cursor:pointer;
+    border-radius:16px;color:#1a1030;
+    background:linear-gradient(180deg,#ffd970,var(--gold) 55%,#f0a92e);
+    box-shadow:0 6px 0 #a86a12, 0 12px 24px rgba(255,180,60,.28);
+    transition:transform .08s, box-shadow .08s;
+  }
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 #a86a12,0 6px 14px rgba(255,180,60,.22)}
+  .btn.ghost{
+    background:var(--card);color:var(--text);
+    box-shadow:inset 0 0 0 1.5px var(--line);
+  }
+
+  /* ============ ① 首页 ============ */
+  .home{padding-top:26px;gap:16px;overflow-y:auto;scrollbar-width:none}
+  .home::-webkit-scrollbar{display:none}
+  .brand{text-align:center;padding:6px 0 2px}
+  .brand .emblem{
+    width:64px;height:64px;margin:0 auto 10px;border-radius:20px;
+    display:grid;place-items:center;font-size:32px;
+    background:linear-gradient(145deg,rgba(255,201,77,.28),rgba(167,139,250,.22));
+    box-shadow:inset 0 0 0 1.5px rgba(255,201,77,.45), 0 10px 30px rgba(255,180,60,.22);
+  }
+  .brand h1{
+    font-size:30px;letter-spacing:2px;font-weight:900;
+    background:linear-gradient(180deg,#fff,#ffd970 70%,#ff9f43);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 3px 10px rgba(255,180,60,.35));
+  }
+  .brand p{font-size:12px;color:var(--text-dim);letter-spacing:3px;margin-top:6px}
+
+  .coinbar{
+    display:flex;align-items:center;justify-content:center;gap:18px;
+    font-size:13px;font-weight:700;color:#ffd970;
+    background:var(--card);border-radius:14px;padding:9px 16px;
+    box-shadow:inset 0 0 0 1px var(--line);
+  }
+  .coinbar span{display:flex;align-items:center;gap:5px}
+
+  .sec-title{
+    display:flex;align-items:baseline;justify-content:space-between;
+    font-size:14px;font-weight:800;color:var(--text-dim);letter-spacing:1px;
+    padding:4px 2px;
+  }
+  .sec-title b{color:var(--text);font-size:15px}
+
+  .chapters{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-bottom:8px}
+  .chap{
+    position:relative;border-radius:var(--radius);padding:12px;
+    background:var(--card);box-shadow:inset 0 0 0 1px var(--line);
+    display:flex;flex-direction:column;gap:9px;overflow:hidden;
+    transition:transform .15s;
+  }
+  .chap:active{transform:scale(.975)}
+  .chap::after{
+    content:"";position:absolute;inset:0;border-radius:var(--radius);
+    background:radial-gradient(120% 80% at 50% 0%,rgba(255,255,255,.10),transparent 60%);
+    pointer-events:none;
+  }
+  .chap.locked{opacity:.42;filter:saturate(.25)}
+  .chap .thumb{
+    height:66px;border-radius:13px;position:relative;overflow:hidden;
+    display:grid;place-items:center;font-size:26px;
+  }
+  .chap .thumb::after{
+    content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(115deg,transparent 0 9px,rgba(255,255,255,.07) 9px 10px);
+  }
+  .t1{background:linear-gradient(140deg,#2b2a7a,#5b3fa8 60%,#8b5cf6)}
+  .t2{background:linear-gradient(140deg,#0b4f5e,#0e7490 60%,#22d3ee)}
+  .t3{background:linear-gradient(140deg,#6b3a10,#a16207 60%,#fbbf24)}
+  .t4{background:linear-gradient(140deg,#14432c,#166534 60%,#4ade80)}
+  .t5{background:linear-gradient(140deg,#5c1010,#9a1b1b 60%,#fb7185)}
+  .t6{background:linear-gradient(140deg,#123a5c,#1d6a96 60%,#7dd3fc)}
+  .chap .name{font-size:14px;font-weight:800;letter-spacing:.5px}
+  .chap .meta{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-dim);font-weight:700}
+  .chap .bar{height:5px;border-radius:99px;background:rgba(255,255,255,.10);overflow:hidden}
+  .chap .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--gold),var(--gold-2))}
+  .chap .lock{position:absolute;top:10px;right:10px;font-size:14px;opacity:.8}
+
+  .navrow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:6px 0 20px}
+  .navrow button{
+    border:none;font-family:var(--font);cursor:pointer;
+    background:var(--card);box-shadow:inset 0 0 0 1px var(--line);
+    color:var(--text);border-radius:15px;padding:11px 4px;
+    display:flex;flex-direction:column;align-items:center;gap:5px;
+    font-size:11px;font-weight:700;color:var(--text-dim);
+  }
+  .navrow button i{font-size:19px;font-style:normal}
+
+  /* ============ ② 答题 ============ */
+  .play{padding-top:16px;gap:10px}
+  .hud{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .hud .back{
+    width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+    background:var(--card);box-shadow:inset 0 0 0 1px var(--line);
+    font-size:17px;color:var(--text-dim);cursor:pointer;
+  }
+  .hud .lv{font-size:13px;font-weight:800;color:var(--text-dim);letter-spacing:1px}
+  .hud .timer{
+    font-size:21px;font-weight:900;letter-spacing:.5px;
+    font-variant-numeric:tabular-nums;
+    color:var(--gold);text-shadow:0 0 18px rgba(255,201,77,.45);
+  }
+  .hud .combo{
+    display:flex;align-items:center;gap:3px;font-size:14px;font-weight:900;color:var(--gold-2);
+  }
+  .hud .combo.hot{animation:pulse 1s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.14)}}
+
+  .timebar{height:7px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+  .timebar i{
+    display:block;height:100%;width:71%;border-radius:99px;
+    background:linear-gradient(90deg,#4dd0e1,#4ade80 45%,#ffc94d 80%,#ff9f43);
+    box-shadow:0 0 14px rgba(255,201,77,.55);
+  }
+
+  .qzone{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:22px;min-height:0;
+  }
+  .question{
+    display:flex;align-items:center;gap:16px;
+    font-size:62px;font-weight:900;letter-spacing:2px;
+    font-variant-numeric:tabular-nums;
+    text-shadow:0 8px 34px rgba(120,140,255,.35);
+  }
+  .question .op{font-size:40px;color:var(--teal);font-weight:800;transform:translateY(-4px)}
+  .question .eq{font-size:40px;color:var(--text-dim);font-weight:800;transform:translateY(-4px)}
+  .question .qm{color:var(--gold);animation:pulse 1.6s ease-in-out infinite}
+
+  .answerbox{
+    min-width:190px;height:74px;border-radius:18px;
+    display:grid;place-items:center;
+    font-size:40px;font-weight:900;letter-spacing:8px;
+    font-variant-numeric:tabular-nums;
+    background:linear-gradient(180deg,rgba(77,208,225,.14),rgba(77,208,225,.04));
+    box-shadow:inset 0 0 0 2px rgba(77,208,225,.5), 0 0 34px rgba(77,208,225,.16);
+    color:#bff6ff;
+  }
+
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding-bottom:6px}
+  .key{
+    height:60px;border:none;border-radius:16px;cursor:pointer;
+    font-family:var(--font);font-size:26px;font-weight:800;
+    color:var(--text);
+    background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.045));
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.13), 0 4px 0 rgba(0,0,0,.28);
+    transition:transform .06s, box-shadow .06s, background .1s;
+    display:grid;place-items:center;
+  }
+  .key:active{
+    transform:translateY(3px);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.2), 0 1px 0 rgba(0,0,0,.28);
+    background:rgba(255,255,255,.19);
+  }
+  .key.del{font-size:21px;color:var(--red);background:linear-gradient(180deg,rgba(251,113,133,.16),rgba(251,113,133,.05))}
+  .key.ok{
+    font-size:22px;color:#0d2b16;
+    background:linear-gradient(180deg,#86efac,#4ade80 55%,#22c55e);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.3), 0 4px 0 #15803d;
+  }
+  .key.ok:active{box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 1px 0 #15803d}
+
+  .dots{display:flex;justify-content:center;gap:6px;padding:10px 0 22px;flex-wrap:wrap}
+  .dots i{width:7px;height:7px;border-radius:99px;background:rgba(255,255,255,.16)}
+  .dots i.done{background:var(--green);box-shadow:0 0 8px rgba(74,222,128,.7)}
+  .dots i.now{background:var(--gold);width:18px;box-shadow:0 0 10px rgba(255,201,77,.8)}
+
+  /* ============ ③ 结算 ============ */
+  .result{justify-content:center;align-items:center;gap:0;padding-bottom:24px}
+  .panel{
+    width:100%;border-radius:26px;padding:26px 22px 22px;
+    background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03));
+    box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.13), 0 30px 70px rgba(0,0,0,.5);
+    text-align:center;position:relative;overflow:hidden;
+  }
+  .panel::before{
+    content:"";position:absolute;top:-60%;left:-30%;width:160%;height:120%;
+    background:radial-gradient(closest-side,rgba(255,201,77,.20),transparent 70%);
+    pointer-events:none;
+  }
+  .stars{display:flex;justify-content:center;gap:10px;font-size:44px;line-height:1;margin-bottom:6px}
+  .stars span{filter:drop-shadow(0 0 16px rgba(255,201,77,.85));animation:pop .5s cubic-bezier(.34,1.56,.64,1) both}
+  .stars span:nth-child(2){animation-delay:.12s}
+  .stars span:nth-child(3){animation-delay:.24s}
+  @keyframes pop{from{transform:scale(0) rotate(-40deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+  .panel h2{font-size:25px;font-weight:900;letter-spacing:2px;margin-bottom:4px}
+  .panel .sub{font-size:12px;color:var(--text-dim);letter-spacing:2px;margin-bottom:20px}
+
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:18px}
+  .stat{
+    background:rgba(0,0,0,.26);border-radius:14px;padding:11px 8px;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);
+  }
+  .stat b{display:block;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;color:#fff}
+  .stat b.g{color:var(--green)}
+  .stat b.y{color:var(--gold)}
+  .stat span{font-size:10.5px;color:var(--text-dim);font-weight:700;letter-spacing:1px}
+
+  .rewards{display:flex;gap:9px;margin-bottom:20px}
+  .reward{
+    flex:1;border-radius:14px;padding:11px 6px;
+    background:linear-gradient(180deg,rgba(255,201,77,.16),rgba(255,201,77,.04));
+    box-shadow:inset 0 0 0 1px rgba(255,201,77,.32);
+  }
+  .reward b{display:block;font-size:17px;font-weight:900;color:var(--gold)}
+  .reward span{font-size:10.5px;color:#e8c98a;font-weight:700}
+
+  .actions{display:grid;grid-template-columns:1fr 1.25fr;gap:10px}
+  .actions .btn{height:52px;font-size:15px;letter-spacing:1px}
+
+  .puzzle-strip{
+    margin-top:18px;display:flex;align-items:center;gap:10px;justify-content:center;
+    font-size:11px;color:var(--text-dim);font-weight:700;letter-spacing:1px;
+  }
+  .puzzle-strip .mini{display:flex;gap:3px}
+  .puzzle-strip .mini i{
+    width:15px;height:15px;border-radius:4px;
+    background:linear-gradient(140deg,#2b2a7a,#8b5cf6);
+  }
+  .puzzle-strip .mini i.off{background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+
+  /* ============ ④ 收集册 ============ */
+  .album{padding-top:22px;gap:14px;overflow-y:auto;scrollbar-width:none}
+  .album::-webkit-scrollbar{display:none}
+  .album .head{display:flex;align-items:center;justify-content:space-between}
+  .album .head h2{font-size:20px;font-weight:900;letter-spacing:1px}
+  .album .head span{font-size:12px;color:var(--gold);font-weight:800}
+  .puzzles{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-bottom:20px}
+  .puz{
+    border-radius:18px;overflow:hidden;position:relative;
+    box-shadow:inset 0 0 0 1px var(--line);
+    background:var(--card);
+  }
+  .puz .art{
+    height:96px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);
+    gap:2px;padding:2px;
+  }
+  .puz .art i{border-radius:3px;background:linear-gradient(140deg,#2b2a7a,#8b5cf6)}
+  .puz.c2 .art i{background:linear-gradient(140deg,#0b4f5e,#22d3ee)}
+  .puz.c3 .art i{background:linear-gradient(140deg,#6b3a10,#fbbf24)}
+  .puz.c4 .art i{background:linear-gradient(140deg,#14432c,#4ade80)}
+  .puz.c5 .art i{background:linear-gradient(140deg,#5c1010,#fb7185)}
+  .puz.c6 .art i{background:linear-gradient(140deg,#123a5c,#7dd3fc)}
+  .puz .art i.off{background:rgba(255,255,255,.055)!important}
+  .puz .art i.off{background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+  .puz .art i.off::after{content:"?";display:grid;place-items:center;height:100%;font-size:11px;color:rgba(255,255,255,.22);font-weight:900}
+  .puz .cap{padding:8px 10px 10px;display:flex;align-items:center;justify-content:space-between}
+  .puz .cap b{font-size:12px;font-weight:800;letter-spacing:.5px}
+  .puz .cap span{font-size:10px;color:var(--text-dim);font-weight:800}
+  .puz.locked{opacity:.55}
+  .puz.locked .art i{background:rgba(255,255,255,.05)}
+  .puz .done-tag{
+    position:absolute;top:7px;right:7px;font-size:9px;font-weight:900;
+    padding:3px 7px;border-radius:99px;letter-spacing:1px;
+    background:linear-gradient(180deg,#ffd970,#f0a92e);color:#3a2100;
+  }
+
+  /* 切换器（仅原型用） */
+  .switcher{
+    position:fixed;left:50%;bottom:10px;transform:translateX(-50%);
+    display:flex;gap:6px;padding:6px;border-radius:99px;z-index:99;
+    background:rgba(10,12,32,.85);backdrop-filter:blur(14px);
+    box-shadow:0 8px 30px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.1);
+  }
+  .switcher a{
+    font-size:11px;font-weight:800;text-decoration:none;color:var(--text-dim);
+    padding:7px 13px;border-radius:99px;letter-spacing:.5px;
+  }
+  .switcher a.on{background:linear-gradient(180deg,#ffd970,#f0a92e);color:#2a1800}
+</style>
+</head>
+<body>
+
+<div class="stage">
+
+  <!-- ══════════ ① 首页 ══════════ -->
+  <section class="screen home" id="s1">
+    <div class="brand">
+      <div class="emblem">🧭</div>
+      <h1>乘法竞速赛</h1>
+      <p>MULTI · RUSH</p>
+    </div>
+
+    <div class="coinbar">
+      <span>🪙 1,280</span>
+      <span>🧩 14 / 36</span>
+      <span>⭐ 27</span>
+    </div>
+
+    <div class="sec-title"><b>藏宝章节</b><span>已解锁 3 / 6</span></div>
+
+    <div class="chapters">
+      <div class="chap">
+        <div class="thumb t1">🧭</div>
+        <div class="name">星空罗盘</div>
+        <div class="bar"><i style="width:100%"></i></div>
+        <div class="meta"><span>6 / 6 关</span><span>★★★</span></div>
+      </div>
+      <div class="chap">
+        <div class="thumb t2">💎</div>
+        <div class="name">深海宝箱</div>
+        <div class="bar"><i style="width:67%"></i></div>
+        <div class="meta"><span>4 / 6 关</span><span>★★☆</span></div>
+      </div>
+      <div class="chap">
+        <div class="thumb t3">🔺</div>
+        <div class="name">沙漠金字塔</div>
+        <div class="bar"><i style="width:33%"></i></div>
+        <div class="meta"><span>2 / 6 关</span><span>★☆☆</span></div>
+      </div>
+      <div class="chap locked">
+        <div class="thumb t4">🗿</div>
+        <div class="lock">🔒</div>
+        <div class="name">丛林图腾</div>
+        <div class="bar"><i style="width:0%"></i></div>
+        <div class="meta"><span>0 / 6 关</span><span>☆☆☆</span></div>
+      </div>
+      <div class="chap locked">
+        <div class="thumb t5">🌋</div>
+        <div class="lock">🔒</div>
+        <div class="name">火山熔炉</div>
+        <div class="bar"><i style="width:0%"></i></div>
+        <div class="meta"><span>0 / 6 关</span><span>☆☆☆</span></div>
+      </div>
+      <div class="chap locked">
+        <div class="thumb t6">❄️</div>
+        <div class="lock">🔒</div>
+        <div class="name">极地冰川</div>
+        <div class="bar"><i style="width:0%"></i></div>
+        <div class="meta"><span>0 / 6 关</span><span>☆☆☆</span></div>
+      </div>
+    </div>
+
+    <div class="navrow">
+      <button><i>🧩</i>拼图收集册</button>
+      <button><i>📕</i>错题本</button>
+      <button><i>📊</i>数据统计</button>
+    </div>
+  </section>
+
+  <!-- ══════════ ② 答题 ══════════ -->
+  <section class="screen play" id="s2">
+    <div class="hud">
+      <div class="back">←</div>
+      <div class="lv">1-3</div>
+      <div class="timer">00:42.35</div>
+      <div class="combo hot">🔥×7</div>
+    </div>
+
+    <div class="timebar"><i></i></div>
+
+    <div class="qzone">
+      <div class="question">
+        <span>7</span><span class="op">×</span><span>8</span><span class="eq">=</span><span class="qm">?</span>
+      </div>
+      <div class="answerbox">56</div>
+    </div>
+
+    <div class="keypad">
+      <button class="key">1</button>
+      <button class="key">2</button>
+      <button class="key">3</button>
+      <button class="key">4</button>
+      <button class="key">5</button>
+      <button class="key">6</button>
+      <button class="key">7</button>
+      <button class="key">8</button>
+      <button class="key">9</button>
+      <button class="key del">⌫</button>
+      <button class="key">0</button>
+      <button class="key ok">✓</button>
+    </div>
+
+    <div class="dots">
+      <i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i>
+      <i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i>
+      <i></i><i></i><i></i><i></i>
+    </div>
+  </section>
+
+  <!-- ══════════ ③ 结算 ══════════ -->
+  <section class="screen result" id="s3">
+    <div class="panel">
+      <div class="stars"><span>⭐</span><span>⭐</span><span>⭐</span></div>
+      <h2>关卡通过！</h2>
+      <div class="sub">1-3 · 星空罗盘</div>
+
+      <div class="stats">
+        <div class="stat"><b class="y">38.42s</b><span>用 时</span></div>
+        <div class="stat"><b class="g">12 / 12</b><span>正 确</span></div>
+        <div class="stat"><b>3.20s</b><span>平 均 速 度</span></div>
+        <div class="stat"><b>1.84s</b><span>最 快 一 题</span></div>
+      </div>
+
+      <div class="rewards">
+        <div class="reward"><b>🧩 +1</b><span>拼图碎片</span></div>
+        <div class="reward"><b>🪙 +12</b><span>时间金币</span></div>
+      </div>
+
+      <div class="actions">
+        <button class="btn ghost">再来一次</button>
+        <button class="btn">下一关 →</button>
+      </div>
+    </div>
+
+    <div class="puzzle-strip">
+      <span>星空罗盘</span>
+      <div class="mini"><i></i><i></i><i></i><i class="off"></i><i class="off"></i><i class="off"></i></div>
+      <span>3 / 6</span>
+    </div>
+  </section>
+
+  <!-- ══════════ ④ 收集册 ══════════ -->
+  <section class="screen album" id="s4">
+    <div class="head">
+      <h2>🧩 拼图收集册</h2>
+      <span>14 / 36 块</span>
+    </div>
+
+    <div class="puzzles">
+      <div class="puz">
+        <div class="done-tag">已集齐</div>
+        <div class="art"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="cap"><b>星空罗盘</b><span>6/6</span></div>
+      </div>
+      <div class="puz c2">
+        <div class="art"><i></i><i></i><i></i><i></i><i class="off"></i><i class="off"></i></div>
+        <div class="cap"><b>深海宝箱</b><span>4/6</span></div>
+      </div>
+      <div class="puz c3">
+        <div class="art"><i></i><i></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i></div>
+        <div class="cap"><b>沙漠金字塔</b><span>2/6</span></div>
+      </div>
+      <div class="puz locked c4">
+        <div class="art"><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i></div>
+        <div class="cap"><b>丛林图腾</b><span>0/6</span></div>
+      </div>
+      <div class="puz locked c5">
+        <div class="art"><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i></div>
+        <div class="cap"><b>火山熔炉</b><span>0/6</span></div>
+      </div>
+      <div class="puz locked c6">
+        <div class="art"><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i></div>
+        <div class="cap"><b>极地冰川</b><span>0/6</span></div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="switcher">
+  <a href="?s=1">① 首页</a>
+  <a href="?s=2">② 答题</a>
+  <a href="?s=3">③ 结算</a>
+  <a href="?s=4">④ 收集册</a>
+</div>
+
+<script>
+  const p = new URLSearchParams(location.search);
+  const s = p.get('s') || '1';
+  document.getElementById('s' + s).classList.add('on');
+  document.querySelectorAll('.switcher a').forEach(a => {
+    if (a.getAttribute('href') === '?s=' + s) a.classList.add('on');
+  });
+  if (p.get('clean') === '1') document.querySelector('.switcher').style.display = 'none';
+</script>
+</body>
+</html>
