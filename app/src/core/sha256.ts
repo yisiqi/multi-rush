@@ -3,7 +3,9 @@
  *
  * 只用标准算法，不依赖 expo-crypto / 原生模块；输入是短 PIN，
  * 调用处会加盐并多轮迭代，避免直接存明文。
+ * 盐长度 / 迭代轮数来自仓库根唯一配置源 config/gameplay.js。
  */
+import { config as G } from '../../../config/gameplay'
 
 const K = [
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -115,12 +117,12 @@ export function sha256Hex(text: string): string {
 /** 随机盐（不依赖 crypto.getRandomValues，Web 端也够用） */
 export function randomSalt(): string {
   let out = ''
-  for (let i = 0; i < 16; i++) out += Math.floor(Math.random() * 36).toString(36)
+  for (let i = 0; i < G.account.pin.saltLength; i++) out += Math.floor(Math.random() * 36).toString(36)
   return out
 }
 
 /** PIN → 加盐多轮散列；同一 PIN 每次结果不同（盐不同） */
-export function hashPin(pin: string, salt: string, rounds = 700): string {
+export function hashPin(pin: string, salt: string, rounds = G.account.pin.hashRounds): string {
   let digest = sha256Hex(`${salt}:${pin}`)
   for (let i = 0; i < rounds; i++) digest = sha256Hex(`${digest}:${salt}:${i}`)
   return digest

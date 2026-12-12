@@ -4,6 +4,7 @@
  */
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
 
+import { rules as R } from '../../../config/gameplay'
 import { CHAPTERS } from '../core/difficulty'
 import { chapterImage, Save } from '../core/storage'
 import { useTheme } from '../theme/ThemeProvider'
@@ -74,7 +75,7 @@ export function MapBoard({
         const chapterStars = Save.chapterStars(c.id)
         const pos = NODE_POS[i]
         const size = isCurrent ? currentMedallion : medallion
-        const label = isCurrent ? `${cleared} / 6 关` : `${chapterStars} ★`
+        const label = isCurrent ? `${cleared} / ${R.levelsPerChapter} 关` : `${chapterStars} ★`
 
         return (
           <Pressable
@@ -82,7 +83,7 @@ export function MapBoard({
             onPress={() => onPickChapter(c.id)}
             disabled={!unlocked}
             accessibilityRole="button"
-            accessibilityLabel={`${c.name}，${isCurrent ? cleared + ' / 6 关' : unlocked ? '已通关' : '未解锁'}`}
+            accessibilityLabel={`${c.name}，${isCurrent ? `${cleared} / ${R.levelsPerChapter} 关` : unlocked ? '已通关' : '未解锁'}`}
             accessibilityState={{ disabled: !unlocked }}
             style={{
               position: 'absolute',

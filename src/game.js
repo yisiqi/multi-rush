@@ -14,9 +14,9 @@
   'use strict';
 
   /* ─────────────────────────── 常量 ─────────────────────────── */
-  const COMBO_WINDOW = 10000;      // 连击窗口 ms；drain = dt·(7−combo)/6
-  const FAST_RATIO = 0.45;         // 作答时间 ≤ 本题时限的 45% → 极速
-  const ENTER_MS = 300;            // 题目入场 → 可作答（设计约定 260ms 动画 + 余量）
+  // 所有可调数值与公式统一取自 config/gameplay.js（深度冻结，只读不写）
+  const G = window.Gameplay.config;
+  const R = window.Gameplay.rules;
 
   const $ = (sel, scope = document) => scope.querySelector(sel);
   const $$ = (sel, scope = document) => [...scope.querySelectorAll(sel)];
@@ -24,22 +24,22 @@
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const f2 = (n) => n.toFixed(2);
 
-  const CHAPTERS = Difficulty.CHAPTERS;   // [{id,name,poem,slug,...}]
+  const CHAPTERS = G.board.chapters;      // [{id,name,poem,slug,...}]
 
   /* ══════════════════════════════════════════════════════════════════
    *  存档
    * ══════════════════════════════════════════════════════════════════ */
   const Save = {
-    KEY: 'multirush.save.v1',
+    KEY: G.storage.saveKey,
     data: null,
 
     defaults() {
       return {
-        version: 1,
+        version: G.storage.saveVersion,
         chapters: {},                       // { "1": { "1": {stars,time,best,date} } }
         mastery: {},                        // { "7x8": {seen,correct,wrong,avgTime,mastery} }
         coins: 0,
-        settings: { sound: true, curve: 1, theme: 'auto' },
+        settings: { ...G.defaults.settings }, // 配置被冻结 → 必须展开拷贝后再改
         history: [],
       };
     },
@@ -82,43 +82,37 @@
     },
 
     chapterUnlocked(ch) {
-      if (ch === 1) return true;
-      return this.chapterCleared(ch - 1) >= 6;
+      return R.isChapterUnlocked(ch, this.chapterCleared(ch - 1));
     },
     levelUnlocked(ch, lv) {
-      if (lv === 1) return true;
-      return (this.levelResult(ch, lv - 1)?.stars || 0) > 0;
+      return R.isLevelUnlocked(lv, this.levelResult(ch, lv - 1)?.stars);
     },
 
     /* 当前正在推进的章节 / 关卡 */
     currentChapter() {
-      for (const c of CHAPTERS) {
-        if (this.chapterUnlocked(c.id) && this.chapterCleared(c.id) < 6) return c.id;
+      for (const c of G.board.chapters) {
+        if (this.chapterUnlocked(c.id) && this.chapterCleared(c.id) < R.levelsPerChapter) return c.id;
       }
-      return 6;
+      const chapters = G.board.chapters;
+      return chapters.length ? chapters[chapters.length - 1].id : 1;
     },
     currentLevel(ch) {
-      for (let lv = 1; lv <= 6; lv++) {
+      for (let lv = 1; lv <= R.levelsPerChapter; lv++) {
         if ((this.levelResult(ch, lv)?.stars || 0) === 0) return lv;
       }
-      return 6;
+      return R.levelsPerChapter;
     },
 
     /* ---------- 掌握度 ---------- */
     mastery(key) {
-      return this.data.mastery[key] || { seen: 0, correct: 0, wrong: 0, avgTime: 0, mastery: 0.5 };
+      return this.data.mastery[key] || { seen: 0, correct: 0, wrong: 0, avgTime: 0, mastery: G.mastery.initial };
     },
     updateMastery(key, correct, totalTime) {
       const m = this.mastery(key);
       m.seen++;
-      if (correct) {
-        m.correct++;
-        m.mastery = Math.min(1, m.mastery + (totalTime < 2000 ? 0.25 : totalTime > 5000 ? 0.03 : 0.15));
-      } else {
-        m.wrong++;
-        m.mastery = Math.max(0, m.mastery - 0.25);
-      }
-      m.avgTime = m.avgTime ? m.avgTime * 0.7 + totalTime * 0.3 : totalTime;
+      if (correct) m.correct++; else m.wrong++;
+      m.mastery = R.nextMastery(m.mastery, correct, totalTime);
+      m.avgTime = R.nextAvgTime(m.avgTime, totalTime);
       this.data.mastery[key] = m;
       this.save();
     },
@@ -318,7 +312,7 @@
 
     digit(d) {
       if (!this.armed || this.locked) return;
-      if (this.buffer.length >= 2) return;          // 最大答案 81 → 最多两位
+      if (this.buffer.length >= G.board.answerMaxDigits) return;   // 最大答案 81 → 最多两位
       const now = performance.now();
       if (!this.buffer) this.tFirstKey = now;
       this.tLastKey = now;
@@ -400,7 +394,7 @@
       this.attempts = [];
       this.result = null;
       this.paused = false;
-      this.qLimitMs = Math.round(this.level.qTime * 1000);
+      this.qLimitMs = R.qLimitMs(this.level);
 
       UI.show('play', { focus: false });
       this.beginQuestion();
@@ -429,7 +423,7 @@
         Input.locked = false;
         this.updateTimerUI();
         if (!dialogEl.open && !this.paused) this.startQuestionTimer();
-      }, reduced() ? 0 : ENTER_MS);
+      }, reduced() ? 0 : G.timing.entryMs);
     },
 
     /* ---------------------------------------------------------- 倒计时 */
@@ -479,7 +473,7 @@
 
       const q = this.questions[this.index];
       const correct = value === q.answer;
-      const fast = timing.totalTime <= this.qLimitMs * FAST_RATIO;
+      const fast = R.isFastAnswer(timing.totalTime, this.qLimitMs);
 
       this.attempts.push({
         a: q.a, b: q.b, answer: q.answer,
@@ -495,16 +489,19 @@
       if (correct) {
         this.combo++;
         this.maxCombo = Math.max(this.maxCombo, this.combo);
-        this.comboTimer = COMBO_WINDOW;
+        this.comboTimer = G.timing.combo.windowMs;
 
         UI.setAnswerState('correct');
         UI.markDot(this.index);
         Juice.correct(fast);
-        if (this.combo >= 2) setTimeout(() => Juice.combo(this.combo), 60);
+        if (this.combo >= G.timing.combo.minDisplay) setTimeout(() => Juice.combo(this.combo), 60);
         UI.updateCombo(true);
 
         clearTimeout(this.pending);
-        this.pending = setTimeout(() => this.next(), reduced() ? 60 : 420);
+        this.pending = setTimeout(
+          () => this.next(),
+          reduced() ? G.timing.feedback.reduced.correctNextMs : G.timing.feedback.correctNextMs,
+        );
       } else {
         UI.setAnswerState('wrong', q.answer);
         Juice.wrong();
@@ -513,7 +510,10 @@
         UI.updateCombo(true);
 
         clearTimeout(this.pending);
-        this.pending = setTimeout(() => this.finish(false), reduced() ? 200 : 1250);
+        this.pending = setTimeout(
+          () => this.finish(false),
+          reduced() ? G.timing.feedback.reduced.wrongFinishMs : G.timing.feedback.wrongFinishMs,
+        );
       }
     },
 
@@ -549,7 +549,10 @@
       UI.updateCombo(true);
 
       clearTimeout(this.pending);
-      this.pending = setTimeout(() => this.finish(false, true), reduced() ? 200 : 1400);
+      this.pending = setTimeout(
+        () => this.finish(false, true),
+        reduced() ? G.timing.feedback.reduced.timeoutFinishMs : G.timing.feedback.timeoutFinishMs,
+      );
     },
 
     /* ---------------------------------------------------------- 下一题 */
@@ -562,7 +565,7 @@
     /* ---------------------------------------------------------- 连击 */
     updateCombo(dt) {
       if (this.comboTimer <= 0) return;
-      const drain = (dt * (7 - Math.min(this.combo, 7))) / 6;
+      const drain = dt * R.comboDrainFactor(this.combo);
       this.comboTimer -= drain;
       if (this.comboTimer <= 0) {
         this.comboTimer = 0;
@@ -574,17 +577,17 @@
     },
 
     breakCombo() {
-      if (this.combo >= 2) Juice.comboBreak();
+      if (this.combo >= G.timing.combo.minDisplay) Juice.comboBreak();
       this.combo = 0;
     },
 
     /* ---------------------------------------------------------- 计时 UI */
     updateTimerUI() {
       const frac = this.qLimitMs > 0 ? this.qRemainMs / this.qLimitMs : 0;
-      UI.setClock(this.qRemainMs, frac, frac <= 0.35);
+      UI.setClock(this.qRemainMs, frac, R.isUrgent(frac));
 
-      if (this.qRemainMs <= 3000 && this.qRemainMs > 0) {
-        const sec = Math.ceil(this.qRemainMs / 1000);
+      if (this.qRemainMs <= G.timing.warning.lastSecondsMs && this.qRemainMs > 0) {
+        const sec = Math.ceil(this.qRemainMs / G.timing.warning.tickEveryMs);
         if (sec !== this.lastTickSecond) {
           this.lastTickSecond = sec;
           Juice.warn();
@@ -612,9 +615,7 @@
 
       const prev = Save.levelResult(this.ch, this.lv);
       const first = passed && (!prev || prev.stars === 0);
-      const coins = passed
-        ? Math.floor(totalRemain / 5000) * 10 + (stars === 3 ? 20 : 0) + (first ? 50 : 0)
-        : 0;
+      const coins = passed ? R.coinsFor(totalRemain, stars, first) : 0;
 
       Save.data.coins += coins;
       if (passed) {
@@ -626,6 +627,10 @@
         });
       }
       Save.data.history.push({ ch: this.ch, lv: this.lv, passed, stars, used, date: Date.now() });
+      // 对局流水只保留最近 G.storage.historyCap 条（与原生版一致）
+      if (Save.data.history.length > G.storage.historyCap) {
+        Save.data.history.splice(0, Save.data.history.length - G.storage.historyCap);
+      }
       Save.save();
 
       const last = this.attempts[this.attempts.length - 1] || {};
@@ -657,7 +662,7 @@
             if (star) Juice.sparkle(star, 8);
           }, 120 + i * 90);
         }
-        if (stars >= 3) {
+        if (stars >= R.maxStars) {
           setTimeout(() => {
             Juice.perfect();
             Juice.confetti($('.result-panel'), 42);
@@ -665,7 +670,7 @@
         }
         if (first) {
           setTimeout(() => UI.flyPuzzlePiece(), 520);
-          if (this.lv === 6) setTimeout(() => UI.puzzleComplete(), 1100);
+          if (this.lv === R.levelsPerChapter) setTimeout(() => UI.puzzleComplete(), 1100);
         }
       } else {
         Juice.fail();
@@ -690,7 +695,7 @@
     inventory() {
       return `<div class="inventory">
         <span aria-label="金币 ${Save.data.coins}">${this.icon('coin')}${Save.data.coins}</span>
-        <span aria-label="拼图 ${Save.totalPieces()} / 36">${this.icon('puzzle')}${Save.totalPieces()} / 36</span>
+        <span aria-label="拼图 ${Save.totalPieces()} / ${R.totalPieces}">${this.icon('puzzle')}${Save.totalPieces()} / ${R.totalPieces}</span>
         <span aria-label="星星 ${Save.totalStars()}">${this.icon('star')}${Save.totalStars()}</span>
       </div>`;
     },
@@ -706,14 +711,17 @@
     /* ---------------------------------------------------------- 拼图 */
     puzzle(ch, owned) {
       const img = this.artOf(ch);
-      const cells = Array.from({ length: 6 }, (_, i) => {
+      const { piecesPerChapter, columns, rows } = G.puzzle;
+      const colStep = columns > 1 ? 100 / (columns - 1) : 0;
+      const rowStep = rows > 1 ? 100 / (rows - 1) : 0;
+      const cells = Array.from({ length: piecesPerChapter }, (_, i) => {
         if (i >= owned) return `<div class="puzzle-cell">${this.icon('lock')}</div>`;
-        const pos = `${(i % 3) * 50}% ${Math.floor(i / 3) * 100}%`;
+        const pos = `${(i % columns) * colStep}% ${Math.floor(i / columns) * rowStep}%`;
         return `<div class="puzzle-cell owned" data-slot="${i}"
           style="background-image:url(${img});background-position:${pos}"></div>`;
       });
       return `<div class="puzzle-grid" role="img"
-        aria-label="${CHAPTERS[ch - 1].name}已收集 ${owned} 块，共 6 块">${cells.join('')}</div>`;
+        aria-label="${CHAPTERS[ch - 1].name}已收集 ${owned} 块，共 ${piecesPerChapter} 块">${cells.join('')}</div>`;
     },
 
     /* ---------------------------------------------------------- 首页：藏宝地图 */
@@ -737,12 +745,12 @@
             (unlocked ? '' : `<i class="seal">${this.icon('lock')}</i>`);
 
         const label = isCurrent
-          ? `<b>${c.name}</b><small>${cleared} / 6 关</small>`
+          ? `<b>${c.name}</b><small>${cleared} / ${R.levelsPerChapter} 关</small>`
           : unlocked
-            ? `<b>${c.name}</b><small class="stars-mini">${'★'.repeat(Math.max(1, Math.round(stars / 3)))}</small>`
+            ? `<b>${c.name}</b><small class="stars-mini">${'★'.repeat(Math.max(1, Math.round(stars / R.maxStars)))}</small>`
             : `<b>${c.name}</b>`;
 
-        const aria = `${c.name}，${isCurrent ? cleared + ' / 6 关' : unlocked ? '已通关' : '未解锁'}`;
+        const aria = `${c.name}，${isCurrent ? cleared + ' / ' + R.levelsPerChapter + ' 关' : unlocked ? '已通关' : '未解锁'}`;
         return `<button class="${cls}" ${unlocked ? `data-action="levels" data-chapter="${c.id}"` : 'disabled'}
           aria-label="${aria}"><span class="medallion">${medal}</span>${label}</button>`;
       }).join('');
@@ -835,7 +843,7 @@
           ? '这题还没确认，看看答案再试一次。'
           : '离通关又近了一步，看看这道题。';
 
-      const stars = Array.from({ length: 3 }, (_, i) =>
+      const stars = Array.from({ length: R.maxStars }, (_, i) =>
         i < r.stars
           ? `<img src="skin/assets/icons/reward-star.svg" alt="">`
           : this.icon('star', 'off')).join('');
@@ -854,7 +862,7 @@
       const reward = success
         ? `<div class="reward-top">
              <h2 class="reward-title">${ch.name}拼图</h2>
-             <span class="kicker">${owned} / 6 块</span>
+             <span class="kicker">${owned} / ${R.piecesPerChapter} 块</span>
            </div>
            ${this.puzzle(Game.ch, owned)}
            <div class="reward-tags">
@@ -867,8 +875,8 @@
              <p>${missed ? '你的作答：未提交' : `你输入了 ${r.entry}`}</p>
            </div>`;
 
-      const nextLabel = success && Game.lv === 6 ? '返回章节' : success ? '下一关' : '再来一次';
-      const nextAction = success && Game.lv === 6 ? 'data-screen="home"' :
+      const nextLabel = success && Game.lv === R.levelsPerChapter ? '返回章节' : success ? '下一关' : '再来一次';
+      const nextAction = success && Game.lv === R.levelsPerChapter ? 'data-screen="home"' :
         `data-action="${success ? 'next' : 'retry'}"`;
 
       return `<section class="game">
@@ -897,7 +905,7 @@
         const owned = Save.chapterCleared(c.id);
         return `<article class="album-card panel" data-chapter="${c.id}">
           ${this.puzzle(c.id, owned)}
-          <div class="caption"><b>${c.name}</b><small>${owned === 6 ? '已集齐' : owned + ' / 6'}</small></div>
+          <div class="caption"><b>${c.name}</b><small>${owned === R.piecesPerChapter ? '已集齐' : owned + ' / ' + R.piecesPerChapter}</small></div>
         </article>`;
       }).join('');
 
@@ -1005,7 +1013,7 @@
       const el = $('.combo');
       if (!el) return;
 
-      const show = Game.combo >= 2 && Game.comboTimer > 0;
+      const show = Game.combo >= G.timing.combo.minDisplay && Game.comboTimer > 0;
       el.hidden = !show;
 
       const b = el.querySelector('b');
@@ -1013,7 +1021,7 @@
 
       const fill = el.querySelector('.combo-track i');
       if (fill) {
-        const frac = Math.max(0, Math.min(1, Game.comboTimer / COMBO_WINDOW));
+        const frac = Math.max(0, Math.min(1, Game.comboTimer / G.timing.combo.windowMs));
         fill.style.transform = `scaleX(${frac})`;
         fill.parentElement.classList.toggle('low', frac < 0.28);
       }
@@ -1041,7 +1049,7 @@
       if (!grid) return;
 
       const owned = Save.chapterCleared(Game.ch);
-      const slotIndex = Math.min(5, Math.max(0, owned - 1));
+      const slotIndex = Math.min(R.piecesPerChapter - 1, Math.max(0, owned - 1));
       const slot = grid.querySelector(`[data-slot="${slotIndex}"]`) || grid.querySelector('.puzzle-cell:not(.owned)');
       if (!slot) return;
 
@@ -1051,9 +1059,12 @@
       Juice.piece();
       await Juice.flyPiece(origin, slot, this.artOf(Game.ch));
 
+      const { columns, rows } = G.puzzle;
+      const colStep = columns > 1 ? 100 / (columns - 1) : 0;
+      const rowStep = rows > 1 ? 100 / (rows - 1) : 0;
       slot.classList.add('owned');
       slot.style.backgroundImage = `url(${this.artOf(Game.ch)})`;
-      slot.style.backgroundPosition = `${(slotIndex % 3) * 50}% ${Math.floor(slotIndex / 3) * 100}%`;
+      slot.style.backgroundPosition = `${(slotIndex % columns) * colStep}% ${Math.floor(slotIndex / columns) * rowStep}%`;
     },
 
     async puzzleComplete() {
@@ -1074,7 +1085,7 @@
         const isCurrent = unlocked && stars === 0;
 
         const marks = stars
-          ? `<span class="visually-hidden">已获 ${stars} 星</span>` + this.icon('star').repeat(3)
+          ? `<span class="visually-hidden">已获 ${stars} 星</span>` + this.icon('star').repeat(R.maxStars)
           : isCurrent ? this.icon('arrow') : `<span class="visually-hidden">未解锁</span>${this.icon('lock')}`;
 
         return `<button class="level" ${isCurrent ? 'aria-current="step" ' : ''}
@@ -1131,7 +1142,7 @@
     },
 
     retry: () => Game.start(Game.ch, Game.lv),
-    next: () => Game.start(Game.ch, Math.min(6, Game.lv + 1)),
+    next: () => Game.start(Game.ch, Math.min(R.levelsPerChapter, Game.lv + 1)),
 
     unavailable: () => notify('这个功能还在开发中'),
   };

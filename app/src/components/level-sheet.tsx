@@ -4,6 +4,7 @@
  */
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
+import { rules as R } from '../../../config/gameplay'
 import { LEVELS } from '../core/difficulty'
 import { chapterImage, chapterOf, Save } from '../core/storage'
 import { useTheme } from '../theme/ThemeProvider'
@@ -33,7 +34,7 @@ export function LevelSheet({
           <Text style={[styles.headTitle, { color: colors.text, fontFamily: FONT_DISPLAY }]}>{chapter.name}</Text>
           <Text style={{ fontSize: 12, color: colors.muted, marginTop: 3 }}>{chapter.poem}</Text>
           <Text style={{ fontSize: 11, fontWeight: '700', color: colors.teal, marginTop: 4 }}>
-            {cleared} / 6 关 · {Save.chapterStars(chapterId)} 星
+            {cleared} / {R.levelsPerChapter} 关 · {Save.chapterStars(chapterId)} 星
           </Text>
         </View>
         <Pressable
@@ -115,7 +116,7 @@ export function LevelSheet({
 
               <View style={styles.marks}>
                 {stars > 0 ? (
-                  [0, 1, 2].map((i) => (
+                  Array.from({ length: R.maxStars }).map((_, i) => (
                     <Icon key={i} name="star" size={15} color={i < stars ? colors.gold : colors.lineStrong} />
                   ))
                 ) : isCurrent ? (

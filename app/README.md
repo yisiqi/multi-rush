@@ -65,6 +65,12 @@ assets/
 └── audio/                     30 个音效（Tower Bloxx 原版）
 ```
 
+> **数值配置不在本工程内**：难度权重、每题时限、连击/金币/星级、掌握度、
+> 解锁条件、排行榜权重、PIN 参数等全部来自仓库根
+> [`config/gameplay.js`](../config/gameplay.js)，与 Web 版共用同一份 `config + rules`。
+> `metro.config.js` 的 `watchFolders` 允许跨目录 import；本工程不再内联这些数值，
+> 改数值只改那一处（说明见 [数值配置](../docs/数值配置.md)）。
+
 ## 与 Web 版的差异
 
 | 项 | Web 版 | RN 版 |
@@ -75,6 +81,7 @@ assets/
 | 插画 | 运行时加载 SVG | **构建前预渲染成 PNG**（复杂 SVG 直接渲会掉帧） |
 | 计时 | rAF 改 DOM | rAF 改 state，**隔离在 `TimerHeader` 内**，不刷新整页 |
 | 存档 | localStorage | AsyncStorage（接口保持同构） |
+| 数值配置 | `config/gameplay.js`（`window.Gameplay`） | **同一份** `config/gameplay.js`（跨目录 import，只读） |
 | 音效 | HTMLAudioElement | expo-audio 的 `createAudioPlayer` |
 | 动效 | CSS keyframes / Web Animations | RN `Animated`（时序与 `design/motion` 对齐） |
 | 拼图飞入 | DOM 元素 + WAAPI 关键帧 | 覆盖层 `Animated` 插值，与网格同一套裁切算法 |

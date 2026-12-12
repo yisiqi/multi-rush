@@ -31,11 +31,13 @@
 | 计时 | 毫秒级；思考时间 / 输入时间 / 确认时间分开记录 |
 | 自适应 | 错题按间隔重现，掌握度低的知识点权重自动升高 |
 | 激励 | Tower Bloxx 原版音效 30 个 + 设计系统动效（见 `docs/激励系统研究.md`） |
+| 数值配置 | 难度 / 时限 / 连击 / 奖励 / 星级 / 掌握度 / 解锁 / 排行榜的全部数值与公式集中在 `config/gameplay.js`，Web 与原生版共用（见 `docs/数值配置.md`） |
 
 ## 目录
 
 ```
 index.html              游戏入口
+config/gameplay.js      唯一数值配置源（数值 + 公式，Web / 原生版共用）
 src/                    引擎与 UI
   game.js               主逻辑（输入状态机 / 每题倒计时 / 结算）
   difficulty.js         难度模型与题目生成
@@ -66,6 +68,7 @@ node tools/responsive.mjs "file://$PWD/index.html?theme=night" /tmp/r-play --js=
 ## 文档
 
 - [策划案](docs/策划案-v0.1.md) — 玩法结构、难度模型、计时系统、技术方案
+- [数值配置](docs/数值配置.md) — 唯一数值源、公式清单、调参手册与验收
 - [激励系统研究](docs/激励系统研究.md) — Tower Bloxx 音效解剖与移植方案
 - [v0.3 重构说明](docs/v0.3-重构说明.md) — 设计系统接入记录
 - [RN 迭代记录](docs/rn-迭代记录.md) — 原生版需求变更、设计决策、验收记录

@@ -11,6 +11,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { config as G, rules as R } from '../../../config/gameplay'
 import { chapterImage, chapterOf, Save } from '../core/storage'
 import { Run } from '../core/run'
 import { CHAPTERS } from '../core/difficulty'
@@ -38,7 +39,7 @@ export default function ResultScreen() {
 
   const result = Run.last
   const chId = Number(params.ch) || Save.currentChapter()
-  const lvId = Math.min(6, Math.max(1, Number(params.lv) || 1))
+  const lvId = Math.min(R.levelsPerChapter, Math.max(1, Number(params.lv) || 1))
   const chapter = chapterOf(chId)
   const owned = Save.chapterCleared(chId)
   const success = !!result?.success
@@ -72,7 +73,7 @@ export default function ResultScreen() {
       const timers = Array.from({ length: stars }).map((_, i) =>
         setTimeout(() => SFX.play(SFX.ID.STAR, { vol: 0.46, rate: 1 + i * 0.12 }), 120 + i * 90),
       )
-      if (stars >= 3) setTimeout(() => SFX.play(SFX.ID.PERFECT, { vol: 0.5 }), 520)
+      if (stars >= R.maxStars) setTimeout(() => SFX.play(SFX.ID.PERFECT, { vol: 0.5 }), 520)
       return () => timers.forEach(clearTimeout)
     }
   }, [success, result?.stars])
@@ -88,10 +89,10 @@ export default function ResultScreen() {
       return
     }
 
-    const index = Math.max(0, Math.min(5, owned - 1))
+    const index = Math.max(0, Math.min(R.piecesPerChapter - 1, owned - 1))
     const { cellW, cellH } = puzzleCellSize(gridWidth)
-    const col = index % 3
-    const row = Math.floor(index / 3)
+    const col = index % G.puzzle.columns
+    const row = Math.floor(index / G.puzzle.columns)
 
     head.measureInWindow((hx, hy) => {
       grid.measureInWindow((gx, gy) => {
@@ -133,7 +134,7 @@ export default function ResultScreen() {
 
   useEffect(() => {
     if (!(success && first && revealed)) return
-    if (Save.chapterCleared(chId) < 6) return
+    if (Save.chapterCleared(chId) < R.piecesPerChapter) return
     const timer = setTimeout(() => {
       SFX.play(SFX.ID.PUZZLE_DONE, { vol: 0.66 })
       Hapt.reward()
@@ -151,7 +152,7 @@ export default function ResultScreen() {
   }
 
   const shownOwned = success && first && !revealed ? Math.max(0, owned - 1) : owned
-  const chapterComplete = success && owned >= 6
+  const chapterComplete = success && owned >= R.piecesPerChapter
 
   const statPairs: [string, string][] = [
     [`${result.correct} / ${result.count}`, '答对 / 已挑战'],
@@ -163,7 +164,7 @@ export default function ResultScreen() {
   const goHome = () => router.replace('/')
   const retry = () => router.replace({ pathname: '/play', params: { ch: String(chId), lv: String(lvId) } })
   const next = () => {
-    if (lvId < 6) router.replace({ pathname: '/play', params: { ch: String(chId), lv: String(lvId + 1) } })
+    if (lvId < R.levelsPerChapter) router.replace({ pathname: '/play', params: { ch: String(chId), lv: String(lvId + 1) } })
     else goHome()
   }
 
@@ -230,7 +231,7 @@ export default function ResultScreen() {
               onPress={retry}
             />
             <Button
-              label={lvId < 6 ? '下一关' : '返回章节'}
+              label={lvId < R.levelsPerChapter ? '下一关' : '返回章节'}
               icon="arrow"
               style={{ flex: 1.2, minHeight: roomy ? 64 : 48 }}
               onPress={next}
@@ -278,7 +279,7 @@ export default function ResultScreen() {
           {chapter.name}拼图
         </Text>
         <Text style={{ fontSize: roomy ? 15 : 12, fontWeight: '700', color: colors.teal }}>
-          {shownOwned} / 6 块
+          {shownOwned} / {R.piecesPerChapter} 块
         </Text>
       </View>
       <View ref={gridRef} collapsable={false}>

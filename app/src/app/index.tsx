@@ -11,6 +11,7 @@ import {
 import { Redirect, router, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { rules as R } from '../../../config/gameplay'
 import { CHAPTERS } from '../core/difficulty'
 import { Save } from '../core/storage'
 import { Profiles, useProfiles } from '../core/profiles'
@@ -168,7 +169,7 @@ export default function MapScreen() {
     >
       <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 3, color: '#ffe8b3' }}>当前进度</Text>
       <View style={{ flexDirection: 'row', gap: 6 }}>
-        {Array.from({ length: 6 }).map((_, i) => (
+        {Array.from({ length: R.levelsPerChapter }).map((_, i) => (
           <View
             key={i}
             style={{
@@ -183,7 +184,7 @@ export default function MapScreen() {
         ))}
       </View>
       <Text style={{ fontSize: 14, fontWeight: '800', color: '#ffedc5' }}>
-        {CHAPTERS[cur - 1].name} · {chapterCleared} / 6 关
+        {CHAPTERS[cur - 1].name} · {chapterCleared} / {R.levelsPerChapter} 关
       </Text>
       <Text style={{ fontSize: 12, color: '#c8ddd5' }}>{CHAPTERS[cur - 1].poem}</Text>
     </View>

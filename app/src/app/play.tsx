@@ -16,6 +16,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { config as G, rules as R } from '../../../config/gameplay'
 import { chapterOf, Save } from '../core/storage'
 import { generateQuestions, LEVELS, starsFor } from '../core/difficulty'
 import { SFX } from '../core/audio'
@@ -28,12 +29,6 @@ import { Dots, FONT_DISPLAY, Icon, Keypad, Panel, type KeyValue } from '../compo
 import { Dialog } from '../components/sheet'
 
 type Phase = 'intro' | 'answering' | 'correct' | 'wrong' | 'timeout'
-
-/** 题目入场 → 可作答（设计约定 260ms 动画 + 余量） */
-const ENTER_MS = 300
-/** 连击窗口；drain = dt·(7−combo)/6，连击越高衰减越慢 */
-const COMBO_WINDOW = 10000
-const FAST_RATIO = 0.45
 
 /* ══════════════════════════════════════════════════════════════
  *  倒计时：自己持有 state，只重渲染这个头部，不惊动整个答题页
@@ -58,7 +53,7 @@ function TimerHeader({
   onWarn: () => void
 }) {
   const { colors } = useTheme()
-  const limitMs = Math.round(qTime * 1000)
+  const limitMs = R.qLimitMs({ qTime })
   const remainRef = useRef(limitMs)
   const [remain, setRemain] = useState(limitMs)
   const callbacks = useRef({ onTimeout, onRemain, onWarn })
@@ -72,7 +67,7 @@ function TimerHeader({
     let raf = 0
     let last = performance.now()
     let lastUi = 0
-    let lastWarnSec = -1
+    let lastWarnStep = -1
     let fired = false
 
     const tick = (now: number) => {
@@ -87,11 +82,12 @@ function TimerHeader({
         setRemain(remainRef.current)
       }
 
-      // 最后 3 秒每秒提示一次
-      if (remainRef.current > 0 && remainRef.current <= 3000) {
-        const sec = Math.ceil(remainRef.current / 1000)
-        if (sec !== lastWarnSec) {
-          lastWarnSec = sec
+      // 最后 N 毫秒内按配置的节流间隔提示
+      const { lastSecondsMs, tickEveryMs } = G.timing.warning
+      if (remainRef.current > 0 && remainRef.current <= lastSecondsMs) {
+        const step = Math.ceil(remainRef.current / tickEveryMs)
+        if (step !== lastWarnStep) {
+          lastWarnStep = step
           callbacks.current.onWarn()
         }
       }
@@ -109,7 +105,7 @@ function TimerHeader({
   }, [running])
 
   const frac = Math.max(0, Math.min(1, remain / limitMs))
-  const urgent = frac <= 0.35
+  const urgent = R.isUrgent(frac)
   const accent = urgent ? colors.warn : colors.teal
 
   return (
@@ -180,10 +176,10 @@ export default function PlayScreen() {
 
   const params = useLocalSearchParams<{ ch?: string; lv?: string }>()
   const chId = Number(params.ch) || Save.currentChapter()
-  const lvId = Math.min(6, Math.max(1, Number(params.lv) || Save.currentLevel(chId)))
+  const lvId = Math.min(R.levelsPerChapter, Math.max(1, Number(params.lv) || Save.currentLevel(chId)))
   const level = LEVELS[lvId - 1]
   const chapter = chapterOf(chId)
-  const limitMs = Math.round(level.qTime * 1000)
+  const limitMs = R.qLimitMs(level)
 
   const [questions] = useState(() =>
     generateQuestions(level, Save.data.mastery, { curve: Save.data.settings.curve }),
@@ -250,7 +246,7 @@ export default function PlayScreen() {
     phaseRef.current = phase
   }, [phase])
 
-  /* ── 每题入场：300ms 内锁输入，动画结束后才开始计时 ── */
+  /* ── 每题入场：配置的入场延迟内锁输入，动画结束后才开始计时 ── */
   useEffect(() => {
     const timer = setTimeout(
       () => {
@@ -260,7 +256,7 @@ export default function PlayScreen() {
         setArmed(true)
         showAt.current = performance.now()
       },
-      reduced ? 0 : ENTER_MS,
+      reduced ? 0 : G.timing.entryMs,
     )
     return () => clearTimeout(timer)
   }, [index, reduced])
@@ -286,19 +282,22 @@ export default function PlayScreen() {
     return () => sub?.remove()
   }, [])
 
-  /* ── 连击窗口衰减 ── */
+  /* ── 连击窗口衰减（步长与衰减公式都来自配置） ── */
   useEffect(() => {
     if (combo <= 0) return
+    const tick = G.timing.combo.decayTickMs
     const timer = setInterval(() => {
       if (pausedRef.current) return
-      const rate = (7 - Math.min(combo, 7)) / 6
-      comboRemainRef.current = Math.max(0, comboRemainRef.current - 250 * rate)
+      comboRemainRef.current = Math.max(
+        0,
+        comboRemainRef.current - tick * R.comboDrainFactor(combo),
+      )
       setComboRemain(comboRemainRef.current)
       if (comboRemainRef.current <= 0) {
         setCombo(0)
-        if (combo >= 2) SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.38 })
+        if (combo >= G.timing.combo.minDisplay) SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.38 })
       }
-    }, 250)
+    }, tick)
     return () => clearInterval(timer)
   }, [combo])
 
@@ -363,7 +362,7 @@ export default function PlayScreen() {
   }, [phase, ansScale, ansShake, reduced])
 
   useEffect(() => {
-    if (combo < 2 || reduced) return
+    if (combo < G.timing.combo.minDisplay || reduced) return
     comboScale.setValue(0.86)
     Animated.spring(comboScale, {
       toValue: 1,
@@ -409,9 +408,7 @@ export default function PlayScreen() {
     const stars = passed ? starsFor(totalLimit > 0 ? totalRemain / totalLimit : 0) : 0
     const prev = Save.levelResult(chId, lvId)
     const first = passed && (!prev || prev.stars === 0)
-    const coins = passed
-      ? Math.floor(totalRemain / 5000) * 10 + (stars === 3 ? 20 : 0) + (first ? 50 : 0)
-      : 0
+    const coins = passed ? R.coinsFor(totalRemain, stars, first) : 0
     const last = list[list.length - 1]
     const lastQ = question
 
@@ -451,7 +448,7 @@ export default function PlayScreen() {
       firstKeyAt.current && lastKeyAt.current ? Math.max(0, lastKeyAt.current - firstKeyAt.current) : 0
     const thinkTime = firstKeyAt.current ? Math.max(0, firstKeyAt.current - showAt.current) : totalTime
     const commitTime = lastKeyAt.current ? Math.max(0, now - lastKeyAt.current) : 0
-    const fast = totalTime <= limitMs * FAST_RATIO
+    const fast = R.isFastAnswer(totalTime, limitMs)
 
     phaseRef.current = correct ? 'correct' : 'wrong'
     setPhase(phaseRef.current)
@@ -476,11 +473,11 @@ export default function PlayScreen() {
     if (correct) {
       const nextCombo = combo + 1
       setCombo(nextCombo)
-      comboRemainRef.current = COMBO_WINDOW
-      setComboRemain(COMBO_WINDOW)
+      comboRemainRef.current = G.timing.combo.windowMs
+      setComboRemain(G.timing.combo.windowMs)
       SFX.play(SFX.ID.CORRECT, { vol: 0.55 })
       if (fast) setTimeout(() => SFX.play(SFX.ID.PERFECT, { vol: 0.42 }), 90)
-      if (nextCombo >= 2) setTimeout(() => SFX.playCombo(nextCombo), 60)
+      if (nextCombo >= G.timing.combo.minDisplay) setTimeout(() => SFX.playCombo(nextCombo), 60)
       Hapt.correct()
 
       pending.current = setTimeout(
@@ -491,18 +488,21 @@ export default function PlayScreen() {
             setIndex((i) => i + 1)
           }
         },
-        reduced ? 60 : 420,
+        reduced ? G.timing.feedback.reduced.correctNextMs : G.timing.feedback.correctNextMs,
       )
     } else {
       setCombo(0)
       comboRemainRef.current = 0
       setComboRemain(0)
-      if (combo >= 2) SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.38 })
+      if (combo >= G.timing.combo.minDisplay) SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.38 })
       SFX.play(SFX.ID.WRONG, { vol: 0.66 })
       setTimeout(() => SFX.play(SFX.ID.THUD, { vol: 0.4 }), 70)
       Hapt.wrong()
 
-      pending.current = setTimeout(() => finish(false), reduced ? 200 : 1250)
+      pending.current = setTimeout(
+        () => finish(false),
+        reduced ? G.timing.feedback.reduced.wrongFinishMs : G.timing.feedback.wrongFinishMs,
+      )
     }
   }
 
@@ -541,7 +541,10 @@ export default function PlayScreen() {
     setTimeout(() => SFX.play(SFX.ID.WRONG, { vol: 0.42 }), 120)
     Hapt.wrong()
 
-    pending.current = setTimeout(() => finish(false, true), reduced ? 200 : 1400)
+    pending.current = setTimeout(
+      () => finish(false, true),
+      reduced ? G.timing.feedback.reduced.timeoutFinishMs : G.timing.feedback.timeoutFinishMs,
+    )
   }
 
   const onKey = (k: KeyValue) => {
@@ -561,7 +564,7 @@ export default function PlayScreen() {
       return
     }
 
-    if (entryRef.current.length >= 2) return
+    if (entryRef.current.length >= G.board.answerMaxDigits) return
     const now = performance.now()
     if (!firstKeyAt.current) firstKeyAt.current = now
     lastKeyAt.current = now
@@ -641,7 +644,7 @@ export default function PlayScreen() {
           : '输入答案，点确认'
 
   const night = name === 'night'
-  const comboFrac = Math.max(0, Math.min(1, comboRemain / COMBO_WINDOW))
+  const comboFrac = Math.max(0, Math.min(1, comboRemain / G.timing.combo.windowMs))
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.outer }}>
@@ -834,7 +837,7 @@ export default function PlayScreen() {
           {/* 底部：进度 + 连击 */}
           <View style={[styles.foot, compact && { marginTop: 6 }]}>
             <Dots total={questions.length} index={index} />
-            {combo >= 2 ? (
+            {combo >= G.timing.combo.minDisplay ? (
               <Animated.View
                 accessibilityLabel={`连击 ×${combo}`}
                 style={[styles.combo, { transform: [{ scale: comboScale }] }]}

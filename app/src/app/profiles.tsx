@@ -2,7 +2,7 @@
  * 存档选择 / 管理页。
  *
  * 游戏从这里开始：先建新存档或选已有存档，进入后每个玩家有各自进度。
- * 进入前能看到排行榜（按星星 / 拼图 / 金币折算），存档可设 4 位 PIN。
+ * 进入前能看到排行榜（按星星 / 拼图 / 金币折算），存档可设数字 PIN。
  */
 import { useMemo, useState } from 'react'
 import {
@@ -18,6 +18,7 @@ import {
 import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { config as G, rules as R } from '../../../config/gameplay'
 import {
   AVATARS,
   leaderboard,
@@ -34,6 +35,10 @@ import { Sheet } from '../components/sheet'
 import { PinPrompt } from '../components/pin-prompt'
 
 type Mode = 'create' | 'manage' | null
+
+/** PIN 位数与校验正则：位数来自配置 */
+const PIN_LENGTH = G.account.pin.length
+const PIN_RE = new RegExp(`^\\d{${PIN_LENGTH}}$`)
 
 export default function ProfilesScreen() {
   const { colors, name: themeName } = useTheme()
@@ -112,8 +117,8 @@ export default function ProfilesScreen() {
       setFormError('先给存档起个名字')
       return
     }
-    if (createPinOn && !/^\d{4}$/.test(createPin)) {
-      setFormError('密码要 4 位数字')
+    if (createPinOn && !PIN_RE.test(createPin)) {
+      setFormError(`密码要 ${PIN_LENGTH} 位数字`)
       return
     }
     setBusy(true)
@@ -195,7 +200,7 @@ export default function ProfilesScreen() {
             <View style={[styles.rankCard, { backgroundColor: colors.gameBoard, borderColor: colors.gameEdge }]}>
               <View style={styles.rankHead}>
                 <Text style={[styles.rankTitle, { color: colors.text }]}>排行榜</Text>
-                <Text style={{ fontSize: 11, color: colors.muted }}>★ 星星 · 拼图 / 36</Text>
+                <Text style={{ fontSize: 11, color: colors.muted }}>{`★ 星星 · 拼图 / ${R.totalPieces}`}</Text>
               </View>
               {ranked.map(({ profile, stats, rank }) => {
                 const isActive = profile.id === activeId
@@ -220,7 +225,7 @@ export default function ProfilesScreen() {
                     {profile.pin ? <Icon name="lock" size={13} color={colors.muted} /> : null}
                     <Text style={{ fontSize: 13, fontWeight: '800', color: colors.gold }}>★ {stats.stars}</Text>
                     <Text style={{ fontSize: 12, fontWeight: '700', color: colors.teal }}>
-                      {stats.pieces} / 36
+                      {stats.pieces} / {R.totalPieces}
                     </Text>
                   </View>
                 )
@@ -239,7 +244,7 @@ export default function ProfilesScreen() {
                   key={profile.id}
                   onPress={() => tapProfile(profile)}
                   accessibilityRole="button"
-                  accessibilityLabel={`存档 ${profile.name}，第 ${rank} 名，${stats.stars} 星，拼图 ${stats.pieces} / 36${profile.pin ? '，有密码' : ''}`}
+                  accessibilityLabel={`存档 ${profile.name}，第 ${rank} 名，${stats.stars} 星，拼图 ${stats.pieces} / ${R.totalPieces}${profile.pin ? '，有密码' : ''}`}
                   style={({ pressed }) => [
                     styles.card,
                     {
@@ -307,13 +312,13 @@ export default function ProfilesScreen() {
                   <View style={styles.statsRow}>
                     <Text style={{ fontSize: 12, fontWeight: '800', color: colors.gold }}>★ {stats.stars}</Text>
                     <Text style={{ fontSize: 11, color: colors.muted }}>
-                      {stats.cleared} / 36 关
+                      {stats.cleared} / {R.totalLevels} 关
                     </Text>
                   </View>
                   <View style={[styles.progressTrack, { backgroundColor: colors.gameKeyShadow }]}>
                     <View
                       style={{
-                        width: `${Math.round((stats.cleared / 36) * 100)}%`,
+                        width: `${Math.round((stats.cleared / R.totalLevels) * 100)}%`,
                         height: '100%',
                         borderRadius: 3,
                         backgroundColor: isActive ? '#57bc91' : '#8fbfa4',
@@ -419,7 +424,7 @@ export default function ProfilesScreen() {
           }}
           accessibilityRole="switch"
           accessibilityState={{ checked: createPinOn }}
-          accessibilityLabel="设置 4 位数字密码"
+          accessibilityLabel={`设置 ${PIN_LENGTH} 位数字密码`}
           style={styles.pinToggle}
         >
           <View
@@ -433,22 +438,22 @@ export default function ProfilesScreen() {
           >
             {createPinOn ? <Icon name="check" size={14} color={colors.accentInk} /> : null}
           </View>
-          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>设置 4 位数字密码</Text>
+          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{`设置 ${PIN_LENGTH} 位数字密码`}</Text>
         </Pressable>
 
         {createPinOn ? (
           <TextInput
             value={createPin}
             onChangeText={(v) => {
-              setCreatePin(v.replace(/\D/g, '').slice(0, 4))
+              setCreatePin(v.replace(/\D/g, '').slice(0, PIN_LENGTH))
               setFormError('')
             }}
-            placeholder="输入 4 位数字"
+            placeholder={`输入 ${PIN_LENGTH} 位数字`}
             placeholderTextColor={colors.muted}
             keyboardType="number-pad"
             secureTextEntry
-            maxLength={4}
-            accessibilityLabel="4 位数字密码"
+            maxLength={PIN_LENGTH}
+            accessibilityLabel={`${PIN_LENGTH} 位数字密码`}
             style={[
               styles.input,
               { color: colors.text, backgroundColor: colors.surface, borderColor: colors.line },
@@ -518,7 +523,9 @@ export default function ProfilesScreen() {
           ) : null}
         </View>
         <Text style={{ fontSize: 11, color: colors.muted, marginTop: 6 }}>
-          {editing?.pin ? '此存档已加锁，进入时需要输入 4 位密码。' : '未设密码，任何拿到这台设备的人都能进入。'}
+          {editing?.pin
+            ? `此存档已加锁，进入时需要输入 ${PIN_LENGTH} 位密码。`
+            : '未设密码，任何拿到这台设备的人都能进入。'}
         </Text>
 
         <View style={{ height: 1, backgroundColor: colors.line, marginVertical: 14 }} />
@@ -551,7 +558,7 @@ export default function ProfilesScreen() {
       {pendingId ? (
       <PinPrompt
         title="输入密码"
-        subtitle="这个存档设置了密码，输入 4 位数字进入"
+        subtitle={`这个存档设置了密码，输入 ${PIN_LENGTH} 位数字进入`}
         onCancel={() => setPendingId(null)}
         onSubmit={async (pin) => {
           const profile = profiles.find((p) => p.id === pendingId)
@@ -568,7 +575,7 @@ export default function ProfilesScreen() {
       {managePinOpen ? (
       <PinPrompt
         title={editing?.pin ? '修改密码' : '设置密码'}
-        subtitle="输入新的 4 位数字密码"
+        subtitle={`输入新的 ${PIN_LENGTH} 位数字密码`}
         onCancel={() => setManagePinOpen(false)}
         onSubmit={async (pin) => {
           if (!editing) return false

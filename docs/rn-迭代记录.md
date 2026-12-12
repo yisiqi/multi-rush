@@ -264,3 +264,22 @@ Web 上没问题，但 iPad 上三列宽度之和存在 0.0x px 的亚像素溢�
 | EAS 上架 | 需要 Expo 账号 + Apple 开发者账号（付费）；免费签名 7 天过期 |
 | 动效细节 | 拼图集齐的描边闪光、按键回弹曲线仍可再打磨 |
 | 真机性能 | 尚未做大屏长局（18 题）的帧率与内存验收 |
+
+---
+
+## 8. 数值配置收敛（2026-12-12）
+
+原生版不再自己维护一套玩法数值：难度档位与权重、每关题数/时限/范围/分布、
+连击窗口与衰减、极速判定、反馈停留、金币与星级、掌握度更新、解锁条件、
+排行榜权重、PIN 位数/盐长度/迭代轮数，全部来自仓库根
+[`config/gameplay.js`](../config/gameplay.js)，与 Web 版共用同一份 `config + rules`。
+
+- `app/metro.config.js` 的 `watchFolders` 把仓库根加入 Metro 监听，
+  `app/src/**` 统一用 `import { config, rules } from '../../../config/gameplay'` 跨目录引用；
+- 本工程只保留出题算法（`core/difficulty.ts`）与布局/动效/音效参数，
+  业务层不再出现可调数值的硬编码；
+- 调参流程：改 `config/gameplay.js` → `node tools/check-config.mjs` → Web 刷新 /
+  原生版重新打包，两端同时生效。字段说明与公式清单见 [数值配置](数值配置.md)。
+
+验证：`tsc --noEmit` 0 error、`expo lint` 0 problem、`expo export --platform web` 成功；
+Web 与原生版用同一配置跑完整对局，星级/金币/掌握度/解锁结果与改造前逐点一致。

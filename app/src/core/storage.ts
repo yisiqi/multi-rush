@@ -5,19 +5,21 @@
  * 这里只负责「当前玩家」的数据和业务方法，persist 通过钩子写回 profiles。
  * 旧版单存档（multirush.save.v1）由 profiles.ts 在首次启动时迁移。
  */
+import { config as G, rules as R } from '../../../config/gameplay'
 import type { Chapter, HistoryEntry, LevelResult, Mastery, SaveData } from './types'
 import { CHAPTERS } from './difficulty'
 
 /** 旧版单存档的键，只在迁移时读取 */
-export const LEGACY_SAVE_KEY = 'multirush.save.v1'
+export const LEGACY_SAVE_KEY = G.storage.saveKey
 
 export function createDefaultSave(): SaveData {
   return {
-    version: 1,
+    version: G.storage.saveVersion,
     chapters: {},
     mastery: {},
     coins: 0,
-    settings: { sound: true, theme: 'auto', curve: 1 },
+    // 配置是深度冻结的单例，必须浅拷贝一份再放进存档
+    settings: { ...G.defaults.settings },
     history: [],
   }
 }
@@ -94,9 +96,10 @@ export const Save = {
   /** 每局都记一条流水，为「统计 / 错题本」页面预留数据 */
   recordRun(entry: HistoryEntry) {
     this.data.history.push(entry)
-    // 只保留最近 500 局，避免存档无限增长
-    if (this.data.history.length > 500) {
-      this.data.history.splice(0, this.data.history.length - 500)
+    // 只保留最近 N 局，避免存档无限增长（上限来自配置）
+    const cap = G.storage.historyCap
+    if (this.data.history.length > cap) {
+      this.data.history.splice(0, this.data.history.length - cap)
     }
     this.persist()
   },
@@ -127,48 +130,53 @@ export const Save = {
 
   /* ── 解锁规则 ── */
   chapterUnlocked(ch: number): boolean {
-    if (ch === 1) return true
-    return this.chapterCleared(ch - 1) >= 6
+    return R.isChapterUnlocked(ch, this.chapterCleared(ch - 1))
   },
 
   levelUnlocked(ch: number, lv: number): boolean {
-    if (lv === 1) return true
     // 与 Web 版一致：解锁条件看「上一关」，不是本关
-    return (this.levelResult(ch, lv - 1)?.stars ?? 0) > 0
+    return R.isLevelUnlocked(lv, this.levelResult(ch, lv - 1)?.stars ?? 0)
   },
 
   /** 当前正在推进的章节 */
   currentChapter(): number {
+    const levelsPerChapter = R.levelsPerChapter
     for (const c of CHAPTERS) {
-      if (this.chapterUnlocked(c.id) && this.chapterCleared(c.id) < 6) return c.id
+      if (this.chapterUnlocked(c.id) && this.chapterCleared(c.id) < levelsPerChapter) return c.id
     }
-    return 6
+    return R.chapterCount
   },
 
   /** 该章当前该打的关 */
   currentLevel(ch: number): number {
-    for (let lv = 1; lv <= 6; lv++) {
+    const levelsPerChapter = R.levelsPerChapter
+    for (let lv = 1; lv <= levelsPerChapter; lv++) {
       if ((this.levelResult(ch, lv)?.stars ?? 0) === 0) return lv
     }
-    return 6
+    return levelsPerChapter
   },
 
   /* ── 掌握度 ── */
   mastery(key: string): Mastery {
-    return this.data.mastery[key] ?? { seen: 0, correct: 0, wrong: 0, avgTime: 0, mastery: 0.5 }
+    return (
+      this.data.mastery[key] ?? {
+        seen: 0,
+        correct: 0,
+        wrong: 0,
+        avgTime: 0,
+        mastery: G.mastery.initial,
+      }
+    )
   },
 
   updateMastery(key: string, correct: boolean, totalTime: number) {
     const m = this.mastery(key)
     m.seen++
-    if (correct) {
-      m.correct++
-      m.mastery = Math.min(1, m.mastery + (totalTime < 2000 ? 0.25 : totalTime > 5000 ? 0.03 : 0.15))
-    } else {
-      m.wrong++
-      m.mastery = Math.max(0, m.mastery - 0.25)
-    }
-    m.avgTime = m.avgTime ? m.avgTime * 0.7 + totalTime * 0.3 : totalTime
+    if (correct) m.correct++
+    else m.wrong++
+    // 掌握度与平均用时公式统一由 rules 提供
+    m.mastery = R.nextMastery(m.mastery, correct, totalTime)
+    m.avgTime = R.nextAvgTime(m.avgTime, totalTime)
     this.data.mastery[key] = m
     this.persist()
   },

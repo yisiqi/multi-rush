@@ -11,6 +11,7 @@ import {
 import { router, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { rules as R } from '../../../config/gameplay'
 import { CHAPTERS } from '../core/difficulty'
 import { chapterImage, Save } from '../core/storage'
 import { useTheme } from '../theme/ThemeProvider'
@@ -112,8 +113,8 @@ export default function AlbumScreen() {
                         {c.poem}
                       </Text>
                     </View>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: owned === 6 ? colors.green : colors.teal }}>
-                      {owned === 6 ? '已集齐' : `${owned} / 6`}
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: owned === R.piecesPerChapter ? colors.green : colors.teal }}>
+                      {owned === R.piecesPerChapter ? '已集齐' : `${owned} / ${R.piecesPerChapter}`}
                     </Text>
                   </View>
                 </Panel>
@@ -122,7 +123,7 @@ export default function AlbumScreen() {
           </View>
 
           <Text style={{ marginTop: 16, fontSize: 11, color: '#8fb3b3', textAlign: 'center' }}>
-            已点亮 {Save.totalPieces()} / 36 块 · 共 {Save.totalStars()} 星
+            已点亮 {Save.totalPieces()} / {R.totalPieces} 块 · 共 {Save.totalStars()} 星
           </Text>
         </View>
       </ScrollView>

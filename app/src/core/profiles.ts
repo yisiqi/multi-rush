@@ -2,13 +2,14 @@
  * 多存档管理 —— 一台设备多份存档，每个玩家各自独立进度。
  *
  * - 首次启动：如果存在旧版单存档（multirush.save.v1），自动迁成一份存档
- * - 存档可设 4 位 PIN（加盐多轮 SHA-256，不存明文）
+ * - 存档可设数字 PIN（位数见 config.account.pin.length，加盐多轮 SHA-256，不存明文）
  * - 进入存档前可以看排行榜：按 星星 > 拼图 > 金币 折算分数排序
  * - 数据整体存在 AsyncStorage 的一个键里，体量很小（几十 KB 封顶）
  */
 import { useSyncExternalStore } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
+import { config as G, rules as R } from '../../../config/gameplay'
 import { hashPin, randomSalt } from './sha256'
 import {
   createDefaultSave,
@@ -20,7 +21,10 @@ import {
 import type { SaveData } from './types'
 import { SFX } from './audio'
 
-export const PROFILES_KEY = 'multirush.profiles.v1'
+export const PROFILES_KEY = G.storage.profilesKey
+
+/** PIN 校验正则：位数来自配置 */
+const PIN_RE = new RegExp(`^\\d{${G.account.pin.length}}$`)
 
 /** 头像候选：和宝藏主题一致 */
 export const AVATARS = ['🧭', '🏴‍☠️', '🦜', '🐳', '🔥', '⚡️'] as const
@@ -50,7 +54,7 @@ export interface ProfileStats {
   stars: number
   pieces: number
   coins: number
-  /** 已通关关卡数（0~36） */
+  /** 已通关关卡数（0 ~ 章节数 × 每章关卡数） */
   cleared: number
   score: number
 }
@@ -131,7 +135,7 @@ export function statsOf(save: SaveData): ProfileStats {
     }
   }
   const coins = save.coins ?? 0
-  return { stars, pieces, coins, cleared: pieces, score: stars * 100 + pieces * 10 + Math.floor(coins / 10) }
+  return { stars, pieces, coins, cleared: pieces, score: R.leaderboardScore({ stars, pieces, coins }) }
 }
 
 export function leaderboard(list: Profile[] = store.profiles): RankedProfile[] {
@@ -241,7 +245,7 @@ export const Profiles = {
 
   async create(input: { name: string; avatar: string; pin?: string | null }): Promise<Profile> {
     const name = input.name.trim().slice(0, 10) || '小探险家'
-    const pin = input.pin && /^\d{4}$/.test(input.pin) ? input.pin : null
+    const pin = input.pin && PIN_RE.test(input.pin) ? input.pin : null
     const profile: Profile = {
       id: newId(),
       name,
@@ -281,7 +285,7 @@ export const Profiles = {
     if (!profile) return
     if (!pin) {
       profile.pin = null
-    } else if (/^\d{4}$/.test(pin)) {
+    } else if (PIN_RE.test(pin)) {
       const salt = randomSalt()
       profile.pin = { salt, hash: hashPin(pin, salt) }
     } else {

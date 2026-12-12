@@ -16,6 +16,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SvgXml } from 'react-native-svg'
+import { config as G, rules as R } from '../../../config/gameplay'
 import { ICONS, type IconName } from './icons'
 import { useTheme } from '../theme/ThemeProvider'
 import { useReducedMotion } from '../theme/useReducedMotion'
@@ -144,21 +145,22 @@ export function Inventory({ coins, pieces, stars }: { coins: number; pieces: num
   return (
     <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
       {chip('coin', String(coins), `金币 ${coins}`)}
-      {chip('puzzle', `${pieces} / 36`, `拼图 ${pieces} / 36`)}
+      {chip('puzzle', `${pieces} / ${R.totalPieces}`, `拼图 ${pieces} / ${R.totalPieces}`)}
       {chip('star', String(stars), `星星 ${stars}`)}
     </View>
   )
 }
 
-/* ── 拼图：3×2 从章节插画原位裁切 ───────────────────────────── */
-/** 拼图格子尺寸：与 Web 版一致，整块 1.79:1，3 列 × 2 行 */
+/* ── 拼图：按配置的列数 × 行数从章节插画原位裁切 ─────────────── */
+/** 拼图格子尺寸：列数 / 行数 / 整块宽高比都来自配置 */
 export const PUZZLE_GAP = 3
 export function puzzleCellSize(width: number) {
-  // 向下取到 0.01，避免三列宽度之和比容器多出 0.0x px 而换行（大屏上会变成 2 列 × 3 行）
-  const cellW = Math.floor(((width - PUZZLE_GAP * 2) / 3) * 100) / 100
+  const { columns, rows, aspectRatio } = G.puzzle
+  // 向下取到 0.01，避免多列宽度之和比容器多出 0.0x px 而换行
+  const cellW = Math.floor(((width - PUZZLE_GAP * (columns - 1)) / columns) * 100) / 100
   return {
     cellW,
-    cellH: Math.floor(((width / 1.79 - PUZZLE_GAP) / 2) * 100) / 100,
+    cellH: Math.floor(((width / aspectRatio - PUZZLE_GAP * (rows - 1)) / rows) * 100) / 100,
   }
 }
 
@@ -180,6 +182,7 @@ export function PuzzleGrid({
   const reduced = useReducedMotion()
   const [reveal] = useState(() => new Animated.Value(1))
   const gap = PUZZLE_GAP
+  const { columns, rows } = G.puzzle
   const { cellW, cellH } = puzzleCellSize(width)
 
   useEffect(() => {
@@ -200,8 +203,8 @@ export function PuzzleGrid({
   }, [revealIndex, revealDelay, reduced, reveal])
 
   const cell = (i: number) => {
-    const col = i % 3
-    const row = Math.floor(i / 3)
+    const col = i % columns
+    const row = Math.floor(i / columns)
     const has = i < owned
     const isNew = i === revealIndex
 
@@ -225,8 +228,8 @@ export function PuzzleGrid({
             style={{
               // 按「格子 + 间隙」的真实几何裁切，六块拼起来才是连续的
               position: 'absolute',
-              width: cellW * 3 + gap * 2,
-              height: cellH * 2 + gap,
+              width: cellW * columns + gap * (columns - 1),
+              height: cellH * rows + gap * (rows - 1),
               left: -col * (cellW + gap),
               top: -row * (cellH + gap),
               opacity: isNew ? reveal : 1,
@@ -242,20 +245,20 @@ export function PuzzleGrid({
     )
   }
 
-  // 显式两行，不依赖 flexWrap：宽屏 / 相册卡片上不会因为亚像素误差换行成 2 列
+  // 显式逐行渲染，不依赖 flexWrap：宽屏 / 相册卡片上不会因为亚像素误差换行
   return (
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`已收集 ${owned} 块，共 6 块`}
+      accessibilityLabel={`已收集 ${owned} 块，共 ${R.piecesPerChapter} 块`}
       style={{ width }}
     >
-      {[0, 1].map((row) => (
+      {Array.from({ length: rows }).map((_, row) => (
         <View
           key={row}
           style={{ flexDirection: 'row', gap, marginTop: row === 0 ? 0 : gap }}
         >
-          {[0, 1, 2].map((col) => cell(row * 3 + col))}
+          {Array.from({ length: columns }).map((_, col) => cell(row * columns + col))}
         </View>
       ))}
     </View>
@@ -265,7 +268,7 @@ export function PuzzleGrid({
 /* ── 星级：通关时逐颗入场（85ms 间隔，最多 490ms）───────────── */
 export function StarRow({ stars, size = 46 }: { stars: number; size?: number }) {
   const reduced = useReducedMotion()
-  const [values] = useState(() => [0, 1, 2].map(() => new Animated.Value(0)))
+  const [values] = useState(() => Array.from({ length: R.maxStars }, () => new Animated.Value(0)))
 
   useEffect(() => {
     if (reduced) {
@@ -289,7 +292,7 @@ export function StarRow({ stars, size = 46 }: { stars: number; size?: number }) 
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-      {[0, 1, 2].map((i) => (
+      {Array.from({ length: R.maxStars }).map((_, i) => (
         <View key={i} style={{ width: size, height: size }}>
           <View style={{ opacity: 0.16 }}>
             <Icon name="reward-star" size={size} color="#b8b3a0" />

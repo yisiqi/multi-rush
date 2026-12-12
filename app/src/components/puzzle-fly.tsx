@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native'
 
+import { config as G } from '../../../config/gameplay'
 import { PUZZLE_GAP, puzzleCellSize } from './ui'
 
 export interface PuzzleFlySpec {
@@ -22,7 +23,7 @@ export interface PuzzleFlySpec {
   /** 终点（窗口坐标，目标格左上角） */
   toX: number
   toY: number
-  /** 目标格在 3×2 里的下标 */
+  /** 目标格在拼图网格（列数×行数见配置）里的下标 */
   index: number
   /** 拼图整体宽度，用于算裁切尺寸 */
   gridWidth: number
@@ -44,9 +45,10 @@ export function PuzzleFly({
   onDone: () => void
 }) {
   const [progress] = useState(() => new Animated.Value(0))
+  const { columns, rows } = G.puzzle
   const { cellW, cellH } = puzzleCellSize(spec.gridWidth)
-  const col = spec.index % 3
-  const row = Math.floor(spec.index / 3)
+  const col = spec.index % columns
+  const row = Math.floor(spec.index / columns)
 
   useEffect(() => {
     progress.setValue(0)
@@ -102,8 +104,8 @@ export function PuzzleFly({
           resizeMode="stretch"
           style={{
             position: 'absolute',
-            width: cellW * 3 + PUZZLE_GAP * 2,
-            height: cellH * 2 + PUZZLE_GAP,
+            width: cellW * columns + PUZZLE_GAP * (columns - 1),
+            height: cellH * rows + PUZZLE_GAP * (rows - 1),
             left: -col * (cellW + PUZZLE_GAP),
             top: -row * (cellH + PUZZLE_GAP),
           }}

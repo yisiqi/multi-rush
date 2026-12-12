@@ -1,14 +1,18 @@
 /**
- * 4 位 PIN 输入框 —— 复用游戏数字键盘，用于进入存档 / 设置密码。
+ * PIN 输入框 —— 复用游戏数字键盘，用于进入存档 / 设置密码。
+ * 位数来自仓库根唯一配置源 config/gameplay.js。
  */
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
+import { config as G } from '../../../config/gameplay'
 import { SFX } from '../core/audio'
 import { Hapt } from '../core/haptics'
 import { useTheme } from '../theme/ThemeProvider'
 import { Dialog } from './sheet'
 import { Button, Keypad, type KeyValue } from './ui'
+
+const PIN_LENGTH = G.account.pin.length
 
 export function PinPrompt({
   title,
@@ -52,15 +56,15 @@ export function PinPrompt({
       return
     }
     if (k === 'ok') {
-      if (digits.length === 4) void submit(digits)
+      if (digits.length === PIN_LENGTH) void submit(digits)
       return
     }
-    if (digits.length >= 4) return
+    if (digits.length >= PIN_LENGTH) return
     const next = digits + k
     setDigits(next)
     setError('')
     SFX.play(SFX.ID.KEY, { vol: 0.2, throttle: 28 })
-    if (next.length === 4) void submit(next)
+    if (next.length === PIN_LENGTH) void submit(next)
   }
 
   return (
@@ -77,7 +81,7 @@ export function PinPrompt({
       ) : null}
 
       <View style={styles.dots}>
-        {[0, 1, 2, 3].map((i) => (
+        {Array.from({ length: PIN_LENGTH }).map((_, i) => (
           <View
             key={i}
             style={[
@@ -92,11 +96,11 @@ export function PinPrompt({
       </View>
 
       <Text style={[styles.hint, { color: error ? colors.warn : colors.muted }]}>
-        {error || (busy ? '校验中…' : '输入 4 位数字密码')}
+        {error || (busy ? '校验中…' : `输入 ${PIN_LENGTH} 位数字密码`)}
       </Text>
 
       <View style={{ width: 264, alignSelf: 'center', marginTop: 8 }}>
-        <Keypad onKey={onKey} canConfirm={digits.length === 4} keyHeight={54} />
+        <Keypad onKey={onKey} canConfirm={digits.length === PIN_LENGTH} keyHeight={54} />
       </View>
     </Dialog>
   )

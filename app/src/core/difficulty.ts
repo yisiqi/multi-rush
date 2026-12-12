@@ -1,60 +1,23 @@
 /**
- * 难度模型与出题 —— 从 Web 版 src/difficulty.js 直接移植，逻辑未改。
+ * 难度模型与出题 —— 数值与公式全部来自仓库根唯一配置源 config/gameplay.js，
+ * 本文件只保留「如何出题」的算法（与 Web 版 src/difficulty.js 行为一致）。
  *
- * 五档难度表（a ≤ b，a,b ∈ [1,9]，共 45 个知识点）
+ * 五档难度表（a ≤ b，a,b ∈ [minFactor, maxFactor]，共 45 个知识点）
  *   T0 极简  ×1 / ×5（规则题，不需记忆）
  *   T1 简单  平方数锚点（7×7 8×8 9×9 6×6）—— 靠韵律就能记住，降权
  *   T2 中等  需要真正记忆但不混淆
  *   T3 较难  相邻数相乘，易串味
  *   T4 最难  7×8 8×9 —— 全班错误率最高的两道
  */
+import { config as G, rules as R } from '../../../config/gameplay'
 import type { Chapter, LevelConfig, Mastery, Question } from './types'
 
-export const TIERS = [
-  {
-    id: 0, name: '极简', weight: 0.15,
-    pairs: [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [2, 5]],
-  },
-  {
-    id: 1, name: '简单', weight: 0.45,
-    pairs: [[2, 2], [2, 3], [2, 4], [2, 6], [2, 7], [2, 8], [2, 9], [3, 3], [3, 4], [3, 5],
-            [4, 4], [4, 5], [5, 5], [5, 6], [5, 8], [6, 6], [7, 7], [8, 8], [9, 9]],
-  },
-  {
-    id: 2, name: '中等', weight: 1.0,
-    pairs: [[3, 6], [3, 7], [3, 8], [3, 9], [4, 6], [4, 7], [4, 8], [4, 9], [5, 7], [5, 9]],
-  },
-  {
-    id: 3, name: '较难', weight: 1.8,
-    pairs: [[6, 7], [6, 8], [6, 9], [7, 9]],
-  },
-  {
-    id: 4, name: '最难', weight: 2.6,
-    pairs: [[7, 8], [8, 9]],
-  },
-] as const
+/** 五档难度表：直接来自配置源（pairs 元素是 number[]，不再是 readonly tuple） */
+export const TIERS = G.tiers
 
-const TIER_OF = new Map<string, number>()
-TIERS.forEach((t) => t.pairs.forEach(([a, b]) => TIER_OF.set(`${Math.min(a, b)}x${Math.max(a, b)}`, t.id)))
+export const LEVELS: LevelConfig[] = G.levels
 
-/** 每题独立时限：比旧版"均速"留 15~20% 余量给两位数输入 + 确认 */
-export const LEVELS: LevelConfig[] = [
-  { id: 1, n: 10, qTime: 7.0, range: 5, dist: [0.40, 0.40, 0.20, 0.00, 0.00] },
-  { id: 2, n: 12, qTime: 6.5, range: 7, dist: [0.20, 0.40, 0.30, 0.10, 0.00] },
-  { id: 3, n: 12, qTime: 5.5, range: 9, dist: [0.00, 0.30, 0.40, 0.20, 0.10] },
-  { id: 4, n: 15, qTime: 4.5, range: 9, dist: [0.00, 0.20, 0.35, 0.30, 0.15] },
-  { id: 5, n: 15, qTime: 4.0, range: 9, dist: [0.00, 0.10, 0.30, 0.35, 0.25] },
-  { id: 6, n: 18, qTime: 3.5, range: 9, dist: [0.00, 0.00, 0.25, 0.40, 0.35] },
-]
-
-export const CHAPTERS: Chapter[] = [
-  { id: 1, name: '星空罗盘', slug: '01-compass', poem: '北极星下，指针指向归途' },
-  { id: 2, name: '深海宝箱', slug: '02-ocean', poem: '沉船之底，锁孔藏着潮声' },
-  { id: 3, name: '沙漠金字塔', slug: '03-pyramid', poem: '黄沙之下，法老数着星辰' },
-  { id: 4, name: '丛林图腾', slug: '04-jungle', poem: '藤蔓缠绕，古老的低语' },
-  { id: 5, name: '火山熔炉', slug: '05-volcano', poem: '烈焰之中，锻造者未眠' },
-  { id: 6, name: '极地冰川', slug: '06-glacier', poem: '极光尽头，时间被冻结' },
-]
+export const CHAPTERS: Chapter[] = G.board.chapters
 
 /* ── 工具函数 ─────────────────────────────────────────────── */
 
@@ -86,24 +49,23 @@ function allocCounts(n: number, dist: number[]): number[] {
   return base
 }
 
+/** 档位先验权重（公式见 config/rules.tierWeight） */
 export function tierWeight(a: number, b: number): number {
-  const t = TIER_OF.get(`${Math.min(a, b)}x${Math.max(a, b)}`)
-  return t === undefined ? 1 : TIERS[t].weight
+  return R.tierWeight(a, b)
 }
 
 /** 个人掌握度修正：从没错过 1.0，错一半 2.0，一直错 3.0 */
 export function personalFactor(m?: Mastery): number {
-  const value = m?.mastery ?? 0.5
-  return 1 + 2 * (1 - value)
+  return R.personalFactor(m?.mastery)
 }
 
 /** 数值微调：数越大越难 */
 export function magnitudeFactor(a: number, b: number): number {
-  return 0.85 + (0.3 * (a * b)) / 81
+  return R.magnitudeFactor(a, b)
 }
 
 export function weightOf(a: number, b: number, m?: Mastery): number {
-  return tierWeight(a, b) * personalFactor(m) * magnitudeFactor(a, b)
+  return R.weightOf(a, b, m?.mastery)
 }
 
 export interface GenerateOptions {
@@ -119,9 +81,9 @@ export function generateQuestions(
   mastery: Record<string, Mastery> = {},
   opt: GenerateOptions = {},
 ): Question[] {
-  const { curve = 1, focus = null } = opt
-  const flatDist = LEVELS[2].dist
-  const dist = level.dist.map((d, i) => d + (flatDist[i] - d) * (1 - curve))
+  const { curve = G.defaults.settings.curve, focus = null } = opt
+  // 难度曲线插值：curve=0 时向配置里的「平缓基准关」看齐
+  const dist = R.curveDist(level, curve)
   const counts = allocCounts(level.n, dist)
 
   const pools = TIERS.map((t) =>
@@ -139,14 +101,13 @@ export function generateQuestions(
     const need = counts[ti]
     if (need <= 0) continue
 
-    let pool: readonly (readonly [number, number])[] =
-      pools[ti].filter(([a, b]) => !used.has(`${a}x${b}`))
+    let pool: number[][] = pools[ti].filter(([a, b]) => !used.has(`${a}x${b}`))
 
-    // 该档位不够 → 从相邻档位借
+    // 该档位不够 → 从相邻档位借（搜索深度与距离来自配置）
     let borrow = 0
-    while (pool.length < need && borrow < 5) {
+    while (pool.length < need && borrow < G.difficulty.borrow.depth) {
       borrow++
-      for (const d of [ti - 1, ti + 1, ti - 2, ti + 2]) {
+      for (const d of G.difficulty.borrow.distances.flatMap((step) => [ti - step, ti + step])) {
         if (d < 0 || d >= TIERS.length) continue
         const extra = pools[d].filter(
           ([a, b]) => !used.has(`${a}x${b}`) && !pool.some(([x, y]) => x === a && y === b),
@@ -157,7 +118,7 @@ export function generateQuestions(
     }
     if (!pool.length) continue
 
-    const weights = pool.map(([a, b]) => weightOf(a, b, mastery[`${a}x${b}`]))
+    const weights = pool.map(([a, b]) => R.weightOf(a, b, mastery[`${a}x${b}`]?.mastery))
     const picked = weightedSample([...pool], weights, Math.min(need, pool.length))
     picked.forEach(([a, b]) => {
       used.add(`${a}x${b}`)
@@ -165,19 +126,19 @@ export function generateQuestions(
     })
   }
 
-  // 补齐
+  // 补齐：全表范围来自配置（minFactor ~ maxFactor）
   if (chosen.length < level.n) {
-    const all: [number, number][] = []
-    for (let a = 1; a <= 9; a++) {
-      for (let b = a; b <= 9; b++) {
+    const all: number[][] = []
+    for (let a = G.board.minFactor; a <= G.board.maxFactor; a++) {
+      for (let b = a; b <= G.board.maxFactor; b++) {
         if (b > level.range) continue
         if (used.has(`${a}x${b}`)) continue
         all.push([a, b])
       }
     }
-    const weights = all.map(([a, b]) => weightOf(a, b, mastery[`${a}x${b}`]))
+    const weights = all.map(([a, b]) => R.weightOf(a, b, mastery[`${a}x${b}`]?.mastery))
     weightedSample(all, weights, level.n - chosen.length).forEach(([a, b]) => {
-      chosen.push({ a, b, tier: TIER_OF.get(`${a}x${b}`) ?? 0 })
+      chosen.push({ a, b, tier: R.tierOf(a, b)?.id ?? 0 })
     })
   }
 
@@ -201,7 +162,6 @@ export function generateQuestions(
 
 /** 星级：按全部题目剩余时间总和 / 总时限判定 */
 export function starsFor(remainRatio: number): number {
-  if (remainRatio >= 0.35) return 3
-  if (remainRatio >= 0.18) return 2
-  return 1
+  // 负数比例按 0 处理，保证与旧实现一致（未通过但至少 1 星由调用方判断）
+  return R.starsFor(Math.max(0, remainRatio))
 }
