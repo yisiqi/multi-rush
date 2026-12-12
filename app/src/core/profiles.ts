@@ -79,6 +79,7 @@ let loaded = false
 let sessionActive = false
 let revision = 0
 let snapshot: Snapshot = { profiles: [], activeId: null, revision: 0 }
+let pendingWrite = Promise.resolve()
 const listeners = new Set<() => void>()
 
 function rebuildSnapshot() {
@@ -108,12 +109,17 @@ export function useProfiles(): Snapshot {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-async function persist() {
-  try {
-    await AsyncStorage.setItem(PROFILES_KEY, JSON.stringify(store))
-  } catch {
-    // 存储失败不阻断游戏
-  }
+function persist() {
+  const data = JSON.stringify(store)
+  // 按提交顺序写入，避免较早的答题快照覆盖新档案。
+  pendingWrite = pendingWrite.then(async () => {
+    try {
+      await AsyncStorage.setItem(PROFILES_KEY, data)
+    } catch {
+      // 存储失败不阻断游戏
+    }
+  })
+  return pendingWrite
 }
 
 function newId() {
@@ -311,15 +317,17 @@ export const Profiles = {
     if (profile.pin) {
       if (!pin || hashPin(pin, profile.pin.salt) !== profile.pin.hash) return false
     }
-    if (store.activeId !== id) {
+    const changed = store.activeId !== id
+    if (changed) {
       store.activeId = id
       revision++
-      await persist()
     }
     Save.attach(profile.save)
     applyProfileSettings(profile)
     sessionActive = true
+    const write = changed ? persist() : undefined
     emit()
+    await write
     return true
   },
 

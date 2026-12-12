@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Animated,
   AppState,
@@ -16,14 +16,14 @@ import {
 import { router, useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { config as G, rules as R } from '../../../config/gameplay'
+import { config as G, rules as R, type Grade, type RhythmState } from '../../../config/gameplay'
 import { chapterOf, Save } from '../core/storage'
-import { generateQuestions, LEVELS, starsFor } from '../core/difficulty'
+import { generateQuestions } from '../core/difficulty'
 import { SFX } from '../core/audio'
 import { Hapt } from '../core/haptics'
 import { Run } from '../core/run'
 import type { Attempt, RunResult } from '../core/types'
-import { useTheme } from '../theme/ThemeProvider'
+import { useTheme, type ColorTokens } from '../theme/ThemeProvider'
 import { useReducedMotion } from '../theme/useReducedMotion'
 import { Dots, FONT_DISPLAY, Icon, Keypad, Panel, type KeyValue } from '../components/ui'
 import { Dialog } from '../components/sheet'
@@ -40,7 +40,7 @@ function TimerHeader({
   running,
   compact,
   onTimeout,
-  onRemain,
+  readRemaining,
   onWarn,
 }: {
   total: number
@@ -49,51 +49,44 @@ function TimerHeader({
   running: boolean
   compact: boolean
   onTimeout: () => void
-  onRemain: (ms: number) => void
+  readRemaining: (now: number) => number
   onWarn: () => void
 }) {
   const { colors } = useTheme()
   const limitMs = R.qLimitMs({ qTime })
-  const remainRef = useRef(limitMs)
   const [remain, setRemain] = useState(limitMs)
-  const callbacks = useRef({ onTimeout, onRemain, onWarn })
+  const callbacks = useRef({ onTimeout, onWarn })
 
   useEffect(() => {
-    callbacks.current = { onTimeout, onRemain, onWarn }
-  }, [onTimeout, onRemain, onWarn])
+    callbacks.current = { onTimeout, onWarn }
+  }, [onTimeout, onWarn])
 
   useEffect(() => {
     if (!running) return
     let raf = 0
-    let last = performance.now()
     let lastUi = 0
     let lastWarnStep = -1
-    let fired = false
 
     const tick = (now: number) => {
-      const dt = Math.max(0, now - last)
-      last = now
-      remainRef.current = Math.max(0, remainRef.current - dt)
-      callbacks.current.onRemain(remainRef.current)
+      const remaining = readRemaining(now)
 
       // 33ms 节流：视觉够顺滑，又不用每帧都 setState
       if (now - lastUi >= 33) {
         lastUi = now
-        setRemain(remainRef.current)
+        setRemain(remaining)
       }
 
       // 最后 N 毫秒内按配置的节流间隔提示
       const { lastSecondsMs, tickEveryMs } = G.timing.warning
-      if (remainRef.current > 0 && remainRef.current <= lastSecondsMs) {
-        const step = Math.ceil(remainRef.current / tickEveryMs)
+      if (remaining > 0 && remaining <= lastSecondsMs) {
+        const step = Math.ceil(remaining / tickEveryMs)
         if (step !== lastWarnStep) {
           lastWarnStep = step
           callbacks.current.onWarn()
         }
       }
 
-      if (remainRef.current <= 0 && !fired) {
-        fired = true
+      if (remaining <= 0) {
         setRemain(0)
         callbacks.current.onTimeout()
         return
@@ -102,11 +95,12 @@ function TimerHeader({
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [running])
+  }, [running, readRemaining])
 
   const frac = Math.max(0, Math.min(1, remain / limitMs))
   const urgent = R.isUrgent(frac)
-  const accent = urgent ? colors.warn : colors.teal
+  const grade = R.answerGrade(limitMs - remain)
+  const accent = urgent ? colors.warn : gradeColor(grade, colors)
 
   return (
     <View>
@@ -122,7 +116,7 @@ function TimerHeader({
             第 {index + 1} 题 / 共 {total} 题
           </Text>
           {compact ? null : (
-            <Text style={[styles.headSub, { color: colors.muted }]}>每题 {qTime.toFixed(1)} 秒</Text>
+            <Text style={[styles.headSub, { color: colors.muted }]}>极致 ≤ {(G.scoring.grades.perfect.maxMs / 1000).toFixed(1)} 秒</Text>
           )}
         </View>
 
@@ -157,10 +151,77 @@ function TimerHeader({
             height: '100%',
             width: `${frac * 100}%`,
             borderRadius: 20,
-            backgroundColor: urgent ? colors.warn : colors.teal,
+            backgroundColor: accent,
           }}
         />
       </View>
+    </View>
+  )
+}
+
+function gradeColor(grade: Grade, colors: ColorTokens) {
+  switch (grade) {
+    case 'perfect': return colors.gold
+    case 'great': return colors.teal
+    case 'good': return colors.green
+    case 'normal': return colors.muted
+    case 'miss': return colors.warn
+  }
+}
+
+const SPARKS = [
+  [-42, -29], [-15, -41], [18, -45], [43, -24],
+  [48, 17], [21, 38], [-23, 34], [-49, 11],
+]
+
+function PerfectBurst({ intensity, color }: { intensity: number; color: string }) {
+  const [progress] = useState(() => new Animated.Value(0))
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 315,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+      isInteraction: false,
+    })
+    animation.start()
+    return () => animation.stop()
+  }, [progress])
+
+  const opacity = progress.interpolate({ inputRange: [0, 0.23, 1], outputRange: [0.85, 0.75, 0] })
+  const stronger = intensity >= 2
+  return (
+    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, styles.burst]}>
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            borderWidth: stronger ? 3 : 2,
+            borderRadius: 16,
+            borderColor: color,
+            opacity,
+            transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, stronger ? 1.85 : 1.48] }) }],
+          },
+        ]}
+      />
+      {stronger ? SPARKS.map(([x, y], i) => (
+        <Animated.View
+          key={i}
+          style={{
+            position: 'absolute',
+            width: i % 2 ? 5 : 7,
+            height: i % 2 ? 5 : 7,
+            borderRadius: 1,
+            backgroundColor: color,
+            opacity,
+            transform: [
+              { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [x * 0.4, x * 1.75] }) },
+              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [y * 0.4, y * 1.55] }) },
+              { rotate: '45deg' },
+            ],
+          }}
+        />
+      )) : null}
     </View>
   )
 }
@@ -176,40 +237,53 @@ export default function PlayScreen() {
 
   const params = useLocalSearchParams<{ ch?: string; lv?: string }>()
   const chId = Number(params.ch) || Save.currentChapter()
-  const lvId = Math.min(R.levelsPerChapter, Math.max(1, Number(params.lv) || Save.currentLevel(chId)))
-  const level = LEVELS[lvId - 1]
+  const level = R.levelForSection(chId, Number(params.lv) || Save.currentLevel(chId))
+  const lvId = level.id
   const chapter = chapterOf(chId)
   const limitMs = R.qLimitMs(level)
 
   const [questions] = useState(() =>
-    generateQuestions(level, Save.data.mastery, { curve: Save.data.settings.curve }),
+    generateQuestions(level, Save.data.questionDifficulty, { curve: Save.data.settings.curve }),
   )
   const [index, setIndex] = useState(0)
   const [entry, setEntry] = useState('')
   const [phase, setPhase] = useState<Phase>('intro')
-  const [armed, setArmed] = useState(false)
   const [appPaused, setAppPaused] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [resumeOpen, setResumeOpen] = useState(false)
-  const [combo, setCombo] = useState(0)
-  const [comboRemain, setComboRemain] = useState(0)
+  const [rhythm, setRhythm] = useState(R.startRhythm)
+  const [hitGrade, setHitGrade] = useState<Grade | null>(null)
 
   const attempts = useRef<Attempt[]>([])
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
   const finished = useRef(false)
   const phaseRef = useRef<Phase>('intro')
   const entryRef = useRef('')
-  const remainRef = useRef(limitMs)
-  const comboRemainRef = useRef(0)
-  const pausedRef = useRef(false)
+  const clock = useRef<{ elapsed: number; startedAt: number | null }>({ elapsed: 0, startedAt: null })
   const pausedByApp = useRef(false)
   const onKeyRef = useRef<(k: KeyValue) => void>(() => {})
-  const showAt = useRef(0)
-  const firstKeyAt = useRef(0)
-  const lastKeyAt = useRef(0)
+  const firstKeyAt = useRef<number | null>(null)
+  const lastKeyAt = useRef<number | null>(null)
 
   const timerPaused = appPaused || leaveOpen || resumeOpen
-  const running = armed && phase === 'answering' && !timerPaused
+  const running = phase === 'answering' && !timerPaused
+
+  const readRemaining = useCallback((now: number) => {
+    const { elapsed, startedAt } = clock.current
+    return Math.max(0, limitMs - elapsed - (startedAt === null ? 0 : Math.max(0, now - startedAt)))
+  }, [limitMs])
+
+  const pauseClock = useCallback(() => {
+    const startedAt = clock.current.startedAt
+    if (startedAt === null) return
+    clock.current.elapsed += Math.max(0, performance.now() - startedAt)
+    clock.current.startedAt = null
+  }, [])
+
+  useLayoutEffect(() => {
+    if (running) clock.current.startedAt = performance.now()
+    return pauseClock
+  }, [running, pauseClock])
 
   const question = questions[index]
   const landscape = width > height
@@ -238,14 +312,6 @@ export default function PlayScreen() {
     }
   }, [])
 
-  useEffect(() => {
-    pausedRef.current = timerPaused
-  }, [timerPaused])
-
-  useEffect(() => {
-    phaseRef.current = phase
-  }, [phase])
-
   /* ── 每题入场：配置的入场延迟内锁输入，动画结束后才开始计时 ── */
   useEffect(() => {
     const timer = setTimeout(
@@ -253,8 +319,6 @@ export default function PlayScreen() {
         if (phaseRef.current !== 'intro') return
         phaseRef.current = 'answering'
         setPhase('answering')
-        setArmed(true)
-        showAt.current = performance.now()
       },
       reduced ? 0 : G.timing.entryMs,
     )
@@ -272,34 +336,14 @@ export default function PlayScreen() {
         }
         return
       }
-      if (phaseRef.current === 'answering' || phaseRef.current === 'intro') {
-        if (!pausedByApp.current) {
-          pausedByApp.current = true
-          setAppPaused(true)
-        }
+      if (!pausedByApp.current && !finished.current) {
+        pausedByApp.current = true
+        pauseClock()
+        setAppPaused(true)
       }
     })
     return () => sub?.remove()
-  }, [])
-
-  /* ── 连击窗口衰减（步长与衰减公式都来自配置） ── */
-  useEffect(() => {
-    if (combo <= 0) return
-    const tick = G.timing.combo.decayTickMs
-    const timer = setInterval(() => {
-      if (pausedRef.current) return
-      comboRemainRef.current = Math.max(
-        0,
-        comboRemainRef.current - tick * R.comboDrainFactor(combo),
-      )
-      setComboRemain(comboRemainRef.current)
-      if (comboRemainRef.current <= 0) {
-        setCombo(0)
-        if (combo >= G.timing.combo.minDisplay) SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.38 })
-      }
-    }, tick)
-    return () => clearInterval(timer)
-  }, [combo])
+  }, [pauseClock])
 
   /* ── 入场 / 答案反馈动画 ── */
   const [qFade] = useState(() => new Animated.Value(1))
@@ -339,10 +383,21 @@ export default function PlayScreen() {
       return
     }
     if (phase === 'correct') {
-      Animated.sequence([
-        Animated.spring(ansScale, { toValue: 1.07, friction: 4, useNativeDriver: Platform.OS !== 'web' }),
-        Animated.spring(ansScale, { toValue: 1, friction: 5, useNativeDriver: Platform.OS !== 'web' }),
-      ]).start()
+      const peak = hitGrade === 'perfect' ? 1.16 : hitGrade === 'great' ? 1.10 : 1.045
+      const animation = Animated.sequence(
+        [
+          [peak, 75],
+          [0.98, 90],
+          [1, 125],
+        ].map(([toValue, duration]) => Animated.timing(ansScale, {
+          toValue, duration, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web',
+        })),
+      )
+      animation.start()
+      return () => {
+        animation.stop()
+        ansScale.setValue(1)
+      }
     } else if (phase === 'wrong') {
       ansShake.setValue(0)
       Animated.sequence(
@@ -359,17 +414,17 @@ export default function PlayScreen() {
       ansScale.setValue(1)
       ansShake.setValue(0)
     }
-  }, [phase, ansScale, ansShake, reduced])
+  }, [phase, hitGrade, ansScale, ansShake, reduced])
 
   useEffect(() => {
-    if (combo < G.timing.combo.minDisplay || reduced) return
+    if (rhythm.combo < 2 || reduced) return
     comboScale.setValue(0.86)
     Animated.spring(comboScale, {
       toValue: 1,
       friction: 4,
       useNativeDriver: Platform.OS !== 'web',
     }).start()
-  }, [combo, comboScale, reduced])
+  }, [rhythm.combo, comboScale, reduced])
 
   /* ── 输入 ── */
   const setEntrySafe = (value: string) => {
@@ -381,16 +436,15 @@ export default function PlayScreen() {
   const resetForNextQuestion = () => {
     phaseRef.current = 'intro'
     setPhase('intro')
-    setArmed(false)
+    setHitGrade(null)
     setEntrySafe('')
-    remainRef.current = limitMs
-    showAt.current = 0
-    firstKeyAt.current = 0
-    lastKeyAt.current = 0
+    clock.current = { elapsed: 0, startedAt: null }
+    firstKeyAt.current = null
+    lastKeyAt.current = null
   }
 
   /* ── 结算 ── */
-  const finish = (passed: boolean, byTimeout = false) => {
+  const finish = (passed: boolean, finalRhythm: RhythmState, byTimeout = false) => {
     if (finished.current) return
     finished.current = true
     if (pending.current) {
@@ -399,34 +453,31 @@ export default function PlayScreen() {
     }
 
     const list = attempts.current
-    const totalLimit = questions.length * limitMs
-    const totalRemain = list.reduce((s, a) => s + (a.remainMs || 0), 0)
     const times = list.map((a) => a.totalTime).filter((t) => t > 0)
     const used = times.reduce((s, t) => s + t, 0)
     const answered = list.filter((a) => !a.timeout).map((a) => a.totalTime)
     const fastest = answered.length ? Math.min(...answered) : 0
-    const stars = passed ? starsFor(totalLimit > 0 ? totalRemain / totalLimit : 0) : 0
     const prev = Save.levelResult(chId, lvId)
     const first = passed && (!prev || prev.stars === 0)
-    const coins = passed ? R.coinsFor(totalRemain, stars, first) : 0
+    const score = R.scoreAct(finalRhythm, questions.length, first)
     const last = list[list.length - 1]
     const lastQ = question
 
     const result: RunResult = {
       success: passed,
       byTimeout,
-      stars,
+      ...score,
       time: used,
       count: list.length,
       correct: list.filter((a) => a.correct).length,
       average: times.length ? used / times.length : 0,
       fastest,
-      coins,
       first,
       pair: [last?.a ?? lastQ.a, last?.b ?? lastQ.b],
       entry: last?.userAnswer ?? null,
     }
 
+    const { coins, stars } = score
     Save.data.coins += coins
     if (passed) Save.recordPass(chId, lvId, stars, used, fastest)
     Save.recordRun({ ch: chId, lv: lvId, passed, stars, used, date: Date.now() })
@@ -436,23 +487,26 @@ export default function PlayScreen() {
   }
 
   /* ── 判分 ── */
-  const judge = () => {
+  const judge = (remainMs: number) => {
     if (phaseRef.current !== 'answering' || !entryRef.current) return
 
+    if (remainMs <= 0) {
+      onTimeout()
+      return
+    }
     const value = parseInt(entryRef.current, 10)
     const correct = value === question.answer
-    const remainMs = Math.max(0, remainRef.current)
-    const totalTime = Math.max(0, limitMs - remainMs)
-    const now = performance.now()
-    const inputTime =
-      firstKeyAt.current && lastKeyAt.current ? Math.max(0, lastKeyAt.current - firstKeyAt.current) : 0
-    const thinkTime = firstKeyAt.current ? Math.max(0, firstKeyAt.current - showAt.current) : totalTime
-    const commitTime = lastKeyAt.current ? Math.max(0, now - lastKeyAt.current) : 0
-    const fast = R.isFastAnswer(totalTime, limitMs)
+    const totalTime = limitMs - remainMs
+    const firstKey = firstKeyAt.current ?? totalTime
+    const lastKey = lastKeyAt.current ?? totalTime
+    const grade = correct ? R.answerGrade(totalTime) : null
+    const nextRhythm = R.rhythmHit(rhythm, grade)
 
     phaseRef.current = correct ? 'correct' : 'wrong'
+    pauseClock()
     setPhase(phaseRef.current)
-    setArmed(false)
+    setRhythm(nextRhythm)
+    setHitGrade(grade)
 
     attempts.current.push({
       a: question.a,
@@ -463,26 +517,21 @@ export default function PlayScreen() {
       timeout: false,
       remainMs,
       totalTime,
-      thinkTime,
-      inputTime,
-      commitTime,
+      thinkTime: firstKey,
+      inputTime: lastKey - firstKey,
+      commitTime: totalTime - lastKey,
       tier: question.tier,
     })
-    Save.updateMastery(question.key, correct, totalTime)
+    Save.recordAnswer(question.a, question.b, correct, totalTime)
 
-    if (correct) {
-      const nextCombo = combo + 1
-      setCombo(nextCombo)
-      comboRemainRef.current = G.timing.combo.windowMs
-      setComboRemain(G.timing.combo.windowMs)
-      SFX.play(SFX.ID.CORRECT, { vol: 0.55 })
-      if (fast) setTimeout(() => SFX.play(SFX.ID.PERFECT, { vol: 0.42 }), 90)
-      if (nextCombo >= G.timing.combo.minDisplay) setTimeout(() => SFX.playCombo(nextCombo), 60)
-      Hapt.correct()
+    if (grade) {
+      SFX.playRhythm(grade, nextRhythm)
+      if (nextRhythm.perfectCombo >= 2) Hapt.reward()
+      else if (G.scoring.grades[grade].keepsCombo) Hapt.correct()
 
       pending.current = setTimeout(
         () => {
-          if (index + 1 >= questions.length) finish(true)
+          if (index + 1 >= questions.length) finish(true, nextRhythm)
           else {
             resetForNextQuestion()
             setIndex((i) => i + 1)
@@ -491,16 +540,11 @@ export default function PlayScreen() {
         reduced ? G.timing.feedback.reduced.correctNextMs : G.timing.feedback.correctNextMs,
       )
     } else {
-      setCombo(0)
-      comboRemainRef.current = 0
-      setComboRemain(0)
-      if (combo >= G.timing.combo.minDisplay) SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.38 })
-      SFX.play(SFX.ID.WRONG, { vol: 0.66 })
-      setTimeout(() => SFX.play(SFX.ID.THUD, { vol: 0.4 }), 70)
+      SFX.play(SFX.ID.WRONG, { vol: 0.75 })
       Hapt.wrong()
 
       pending.current = setTimeout(
-        () => finish(false),
+        () => finish(false, nextRhythm),
         reduced ? G.timing.feedback.reduced.wrongFinishMs : G.timing.feedback.wrongFinishMs,
       )
     }
@@ -510,13 +554,11 @@ export default function PlayScreen() {
   const onTimeout = () => {
     if (phaseRef.current !== 'answering') return
     phaseRef.current = 'timeout'
+    pauseClock()
     setPhase('timeout')
-    setArmed(false)
-    remainRef.current = 0
-
-    const thinkTime = firstKeyAt.current ? Math.max(0, firstKeyAt.current - showAt.current) : limitMs
-    const inputTime =
-      firstKeyAt.current && lastKeyAt.current ? Math.max(0, lastKeyAt.current - firstKeyAt.current) : 0
+    const nextRhythm = R.rhythmHit(rhythm, null)
+    setRhythm(nextRhythm)
+    const firstKey = firstKeyAt.current ?? limitMs
 
     attempts.current.push({
       a: question.a,
@@ -527,30 +569,28 @@ export default function PlayScreen() {
       timeout: true,
       remainMs: 0,
       totalTime: limitMs,
-      thinkTime,
-      inputTime,
+      thinkTime: firstKey,
+      inputTime: (lastKeyAt.current ?? firstKey) - firstKey,
       commitTime: 0,
       tier: question.tier,
     })
-    Save.updateMastery(question.key, false, limitMs)
+    Save.recordAnswer(question.a, question.b, false, limitMs)
 
-    setCombo(0)
-    comboRemainRef.current = 0
-    setComboRemain(0)
-    SFX.play(SFX.ID.TIMEOUT, { vol: 0.55 })
-    setTimeout(() => SFX.play(SFX.ID.WRONG, { vol: 0.42 }), 120)
+    SFX.play(SFX.ID.WRONG, { vol: 0.52, rate: 0.9 })
     Hapt.wrong()
 
     pending.current = setTimeout(
-      () => finish(false, true),
+      () => finish(false, nextRhythm, true),
       reduced ? G.timing.feedback.reduced.timeoutFinishMs : G.timing.feedback.timeoutFinishMs,
     )
   }
 
   const onKey = (k: KeyValue) => {
-    if (phaseRef.current !== 'answering' || timerPaused) return
+    if (phaseRef.current !== 'answering' || timerPaused || clock.current.startedAt === null) return
 
     if (k === 'delete') {
+      if (!entryRef.current) return
+      lastKeyAt.current = limitMs - readRemaining(performance.now())
       setEntrySafe(entryRef.current.slice(0, -1))
       SFX.play(SFX.ID.KEY, { vol: 0.2, throttle: 28 })
       return
@@ -558,16 +598,14 @@ export default function PlayScreen() {
 
     if (k === 'ok') {
       if (!entryRef.current) return
-      Hapt.confirm()
-      SFX.play(SFX.ID.TAP, { vol: 0.3, throttle: 60 })
-      judge()
+      judge(readRemaining(performance.now()))
       return
     }
 
     if (entryRef.current.length >= G.board.answerMaxDigits) return
-    const now = performance.now()
-    if (!firstKeyAt.current) firstKeyAt.current = now
-    lastKeyAt.current = now
+    const elapsed = limitMs - readRemaining(performance.now())
+    firstKeyAt.current ??= elapsed
+    lastKeyAt.current = elapsed
     setEntrySafe(entryRef.current + k)
     SFX.play(SFX.ID.KEY, { vol: 0.2, throttle: 28 })
   }
@@ -587,7 +625,10 @@ export default function PlayScreen() {
         else if (resumeOpen) {
           setResumeOpen(false)
           setAppPaused(false)
-        } else if (phaseRef.current === 'answering' || phaseRef.current === 'intro') setLeaveOpen(true)
+        } else if (phaseRef.current === 'answering' || phaseRef.current === 'intro') {
+          pauseClock()
+          setLeaveOpen(true)
+        }
         return
       }
       if (leaveOpen || resumeOpen || appPaused) return
@@ -604,13 +645,14 @@ export default function PlayScreen() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [leaveOpen, resumeOpen, appPaused])
+  }, [leaveOpen, resumeOpen, appPaused, pauseClock])
 
   /* ── Android 返回键先弹离开确认 ── */
   const openLeave = useCallback(() => {
-    if (finished.current) return
+    if (finished.current || (phaseRef.current !== 'intro' && phaseRef.current !== 'answering')) return
+    pauseClock()
     setLeaveOpen(true)
-  }, [])
+  }, [pauseClock])
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -628,15 +670,15 @@ export default function PlayScreen() {
   }
 
   const answerColor =
-    phase === 'correct'
-      ? colors.green
+    phase === 'correct' && hitGrade
+      ? gradeColor(hitGrade, colors)
       : phase === 'wrong' || phase === 'timeout'
         ? colors.warn
         : colors.teal
 
   const feedback =
-    phase === 'correct'
-      ? '答对了！'
+    phase === 'correct' && hitGrade
+      ? `${G.scoring.grades[hitGrade].label} · +${rhythm.hitCoins}${rhythm.brokeCombo ? ' · 连击中断' : ''}`
       : phase === 'wrong'
         ? `正确答案是 ${question.answer}`
         : phase === 'timeout'
@@ -644,7 +686,10 @@ export default function PlayScreen() {
           : '输入答案，点确认'
 
   const night = name === 'night'
-  const comboFrac = Math.max(0, Math.min(1, comboRemain / G.timing.combo.windowMs))
+  const perfectChain = rhythm.perfectCombo >= 2
+  const comboLabel = `连击 ×${rhythm.combo}${perfectChain ? ` · 极致 ×${rhythm.perfectCombo}` : ''}`
+  const comboColor = perfectChain ? colors.gold : colors.teal
+  const score = rhythm.answerCoins + rhythm.comboCoins
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.outer }}>
@@ -686,6 +731,10 @@ export default function PlayScreen() {
             <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffedc5' }}>
               {chapter.name} / <Text style={{ fontWeight: '800' }}>第 {lvId} 幕</Text>
             </Text>
+            <View style={styles.score} accessibilityLabel={`本幕暂计 ${score} 金币`}>
+              <Icon name="coin" size={16} color={colors.hudInk} />
+              <Text style={{ color: colors.hudInk, fontWeight: '800' }}>{score}</Text>
+            </View>
           </View>
         </View>
 
@@ -707,9 +756,7 @@ export default function PlayScreen() {
             running={running}
             compact={compact}
             onTimeout={onTimeout}
-            onRemain={(ms) => {
-              remainRef.current = ms
-            }}
+            readRemaining={readRemaining}
             onWarn={() => SFX.play(SFX.ID.KEY, { vol: 0.26, rate: 1.35, throttle: 300 })}
           />
 
@@ -788,12 +835,15 @@ export default function PlayScreen() {
                     borderRadius: 13,
                     borderWidth: 2,
                     borderColor: phase === 'intro' || phase === 'answering' ? colors.gameEdge : answerColor,
-                    backgroundColor: phase === 'correct' ? colors.greenSoft : colors.surface,
+                    backgroundColor: hitGrade === 'perfect' ? colors.gameProblem : phase === 'correct' ? colors.greenSoft : colors.surface,
                     alignItems: 'center',
                     justifyContent: 'center',
                     transform: [{ translateX: ansShake }, { scale: ansScale }],
                   }}
                 >
+                  {!reduced && phase === 'correct' && hitGrade === 'perfect' ? (
+                    <PerfectBurst intensity={rhythm.perfectCombo} color={colors.accent} />
+                  ) : null}
                   {entry ? (
                     <Text
                       style={{
@@ -815,7 +865,7 @@ export default function PlayScreen() {
                   style={{
                     marginTop: 10,
                     fontSize: 13,
-                    fontWeight: '600',
+                    fontWeight: phase === 'correct' ? '800' : '600',
                     color: phase === 'intro' || phase === 'answering' ? colors.muted : answerColor,
                   }}
                 >
@@ -828,7 +878,7 @@ export default function PlayScreen() {
               <Keypad
                 onKey={onKey}
                 canConfirm={entry.length > 0}
-                disabled={phase !== 'answering'}
+                disabled={phase !== 'answering' || timerPaused}
                 keyHeight={keyHeight}
               />
             </View>
@@ -837,16 +887,13 @@ export default function PlayScreen() {
           {/* 底部：进度 + 连击 */}
           <View style={[styles.foot, compact && { marginTop: 6 }]}>
             <Dots total={questions.length} index={index} />
-            {combo >= G.timing.combo.minDisplay ? (
+            {rhythm.combo >= 2 ? (
               <Animated.View
-                accessibilityLabel={`连击 ×${combo}`}
+                accessibilityLabel={comboLabel}
                 style={[styles.combo, { transform: [{ scale: comboScale }] }]}
               >
-                <Icon name="flame" size={14} color={colors.warn} />
-                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.warn }}>连击 ×{combo}</Text>
-                <View style={[styles.comboTrack, { backgroundColor: colors.gameKeyShadow }]}>
-                  <View style={[styles.comboFill, { width: `${comboFrac * 100}%`, backgroundColor: colors.warn }]} />
-                </View>
+                <Icon name={perfectChain ? 'star' : 'flame'} size={14} color={comboColor} />
+                <Text style={{ fontSize: 12, fontWeight: '800', color: comboColor }}>{comboLabel}</Text>
               </Animated.View>
             ) : null}
           </View>
@@ -983,9 +1030,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  combo: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  comboTrack: { width: 44, height: 4, borderRadius: 2, overflow: 'hidden', marginLeft: 2 },
-  comboFill: { height: '100%', borderRadius: 2 },
+  combo: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4 },
+  burst: { alignItems: 'center', justifyContent: 'center' },
+  score: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5 },
   tip: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 },
   dialogBtn: {
     flex: 1,

@@ -265,7 +265,7 @@ export function PuzzleGrid({
   )
 }
 
-/* ── 星级：通关时逐颗入场（85ms 间隔，最多 490ms）───────────── */
+/* ── 普通星依次入场，第四星晚一拍 ─────────────────────────── */
 export function StarRow({ stars, size = 46 }: { stars: number; size?: number }) {
   const reduced = useReducedMotion()
   const [values] = useState(() => Array.from({ length: R.maxStars }, () => new Animated.Value(0)))
@@ -281,30 +281,47 @@ export function StarRow({ stars, size = 46 }: { stars: number; size?: number }) 
         ? Animated.timing(v, {
             toValue: 1,
             duration: 320,
-            delay: 120 + i * 85,
+            delay: i === R.regularMaxStars ? 440 : 85 + i * 130,
             easing: Easing.out(Easing.back(1.6)),
             useNativeDriver: Platform.OS !== 'web',
           })
         : Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: Platform.OS !== 'web' }),
     )
-    Animated.parallel(animations).start()
+    const animation = Animated.parallel(animations)
+    animation.start()
+    return () => animation.stop()
   }, [stars, reduced, values])
 
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+    <View accessible accessibilityLabel={`获得 ${stars} 星`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
       {Array.from({ length: R.maxStars }).map((_, i) => (
         <View key={i} style={{ width: size, height: size }}>
           <View style={{ opacity: 0.16 }}>
             <Icon name="reward-star" size={size} color="#b8b3a0" />
           </View>
+          {i === R.regularMaxStars && i < stars && !reduced ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  borderRadius: size / 2,
+                  borderColor: '#ffcb79',
+                  borderWidth: 2,
+                  opacity: values[i].interpolate({ inputRange: [0, 0.32, 1], outputRange: [0, 0.86, 0], extrapolate: 'clamp' }),
+                  transform: [{ scale: values[i].interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.65] }) }],
+                },
+              ]}
+            />
+          ) : null}
           <Animated.View
             style={{
               position: 'absolute',
               opacity: values[i],
-              transform: [{ scale: values[i].interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }],
+              transform: [{ scale: values[i].interpolate({ inputRange: [0, 1], outputRange: [0.55, i === R.regularMaxStars ? 1.12 : 1] }) }],
             }}
           >
-            <Icon name="reward-star" size={size} color="#f2b45a" />
+            <Icon name="reward-star" size={size} color={i === R.regularMaxStars ? '#ffdc85' : '#f2b45a'} />
           </Animated.View>
         </View>
       ))}
@@ -435,5 +452,5 @@ export function Dots({ total, index }: { total: number; index: number }) {
 }
 
 const styles = StyleSheet.create({
-  dots: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center' },
+  dots: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, gap: 4, alignItems: 'center' },
 })

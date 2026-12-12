@@ -1,14 +1,6 @@
-/** 核心数据类型 —— 与 Web 版保持一致的存档 schema */
+import type { ActScore, DifficultyProfile, MasteryEntry } from '../../../config/gameplay'
 
-export interface Question {
-  a: number
-  b: number
-  answer: number
-  /** 归一化知识点键，如 "7x8" */
-  key: string
-  /** 难度档位 0~4 */
-  tier: number
-}
+/** 核心数据类型 —— 与 Web 版保持一致的存档 schema */
 
 export interface LevelConfig {
   id: number
@@ -54,15 +46,6 @@ export interface LevelResult {
   date: number
 }
 
-export interface Mastery {
-  seen: number
-  correct: number
-  wrong: number
-  avgTime: number
-  /** 0~1，初始 0.5 */
-  mastery: number
-}
-
 export type ThemeMode = 'auto' | 'day' | 'night'
 
 export interface Settings {
@@ -85,22 +68,22 @@ export interface SaveData {
   version: number
   /** chapters[节][幕] = LevelResult */
   chapters: Record<string, Record<string, LevelResult>>
-  mastery: Record<string, Mastery>
+  mastery: Record<string, MasteryEntry>
+  /** 逐题练习档案，键保留实际题面顺序。 */
+  questionDifficulty: DifficultyProfile
   coins: number
   settings: Settings
   history: HistoryEntry[]
 }
 
-export interface RunResult {
+export interface RunResult extends ActScore {
   success: boolean
   byTimeout: boolean
-  stars: number
   time: number
   count: number
   correct: number
   average: number
   fastest: number
-  coins: number
   first: boolean
   pair: [number, number]
   entry: number | null

@@ -25,7 +25,6 @@ export interface ChapterConfig {
 export interface TierConfig {
   id: number
   name: string
-  weight: number
   pairs: number[][]
 }
 
@@ -68,24 +67,53 @@ export interface PuzzleConfig {
 }
 
 export interface DifficultyConfig {
-  defaultMastery: number
-  fallbackTierWeight: number
-  personal: { base: number; span: number }
-  magnitude: { base: number; span: number }
-  borrow: { depth: number; distances: number[] }
+  baseByPair: number[][]
+  reversedMultiplier: number
+  adaptive: {
+    minAdjustment: number
+    maxAdjustment: number
+    wrong: { start: number; step: number; maxStreak: number }
+    correct: { fast: number; normal: number; slow: number }
+    slow: { minStreak: number; step: number; maxStreak: number }
+  }
+  borrowDistances: number[]
+  sectionStep: number
   flatLevelIndex: number
 }
 
+export interface QuestionDifficulty {
+  adjustment: number
+  wrongStreak: number
+  slowStreak: number
+}
+
+export type DifficultyProfile = Record<string, QuestionDifficulty>
+
+export interface MasteryEntry {
+  seen: number
+  correct: number
+  wrong: number
+  avgTime: number
+  mastery: number
+}
+
+export interface GeneratedQuestion {
+  a: number
+  b: number
+  answer: number
+  /** 归一化知识点键，如 "7x8" */
+  key: string
+  tier: number
+}
+
+export interface GenerateOptions {
+  curve?: number
+  focus?: number[] | null
+}
+
 export interface TimingConfig {
+  sectionLimits: Partial<Record<number, { first: number; last: number }>>
   entryMs: number
-  fastAnswerRatio: number
-  combo: {
-    windowMs: number
-    minDisplay: number
-    drainCap: number
-    drainDivisor: number
-    decayTickMs: number
-  }
   warning: {
     urgentRatio: number
     lastSecondsMs: number
@@ -114,19 +142,36 @@ export interface MasteryConfig {
   avgTime: { previousWeight: number; latestWeight: number }
 }
 
-export interface StarRule {
-  stars: number
-  minRemainRatio: number
-}
+export type Grade = 'perfect' | 'great' | 'good' | 'normal' | 'miss'
 
 export interface ScoringConfig {
-  stars: StarRule[]
-  coins: {
-    remainBlockMs: number
-    perBlock: number
-    perfectBonus: number
-    firstClearBonus: number
-  }
+  grades: Record<Grade, { label: string; maxMs: number; coins: number; keepsCombo: boolean }>
+  combo: { cap: number; perfectCap: number }
+  stars: { stars: number; coinsPerQuestion: number }[]
+  coins: { fullPerfectBonus: number; firstClearBonus: number }
+}
+
+export interface RhythmState {
+  correct: number
+  combo: number
+  perfectCombo: number
+  bestCombo: number
+  answerCoins: number
+  comboCoins: number
+  hitCoins: number
+  brokeCombo: boolean
+}
+
+export interface ActScore {
+  stars: number
+  score: number
+  answerCoins: number
+  comboCoins: number
+  perfectBonus: number
+  firstClearBonus: number
+  coins: number
+  bestCombo: number
+  threeStarTarget: number
 }
 
 export interface ProgressionConfig {
@@ -172,6 +217,7 @@ export interface LeaderboardStatsInput {
 
 export interface GameplayRules {
   readonly maxStars: number
+  readonly regularMaxStars: number
   readonly chapterCount: number
   readonly levelsPerChapter: number
   readonly piecesPerChapter: number
@@ -181,22 +227,27 @@ export interface GameplayRules {
 
   qLimitMs(level: { qTime: number }): number
   totalLimitMs(level: { n: number; qTime: number }): number
-  isFastAnswer(totalTimeMs: number, limitMs: number): boolean
   isUrgent(remainRatio: number): boolean
-  comboDrainFactor(combo: number): number
 
+  levelForSection(sectionId: number, levelId: number): LevelConfigShape
   pairKey(a: number, b: number): string
+  questionKey(a: number, b: number): string
   tierOf(a: number, b: number): TierConfig | null
-  tierWeight(a: number, b: number): number
-  personalFactor(masteryValue?: number | null): number
-  magnitudeFactor(a: number, b: number): number
-  weightOf(a: number, b: number, masteryValue?: number | null): number
+  baseDifficulty(a: number, b: number): number
+  weightOf(a: number, b: number, progress?: QuestionDifficulty): number
+  migrateQuestionDifficulty(mastery?: Record<string, MasteryEntry> | null): DifficultyProfile
+  nextQuestionDifficulty(previous: QuestionDifficulty | undefined, correct: boolean, elapsedMs: number): QuestionDifficulty
   curveDist(level: { dist: number[] }, curve?: number | null): number[]
+  generateQuestions(level: LevelConfigShape, progress?: DifficultyProfile, options?: GenerateOptions): GeneratedQuestion[]
 
-  starsFor(remainRatio: number): number
-  coinsFor(totalRemainMs: number, stars: number, firstClear: boolean): number
+  answerGrade(elapsedMs: number): Grade
+  startRhythm(): RhythmState
+  rhythmHit(state: RhythmState, grade: Grade | null): RhythmState
+  starTarget(stars: number, questionCount: number): number
+  scoreAct(state: RhythmState, questionCount: number, firstClear: boolean): ActScore
   leaderboardScore(stats?: LeaderboardStatsInput): number
 
+  nextMasteryEntry(previous: MasteryEntry | undefined, correct: boolean, totalTime: number): MasteryEntry
   nextMastery(current: number | null | undefined, correct: boolean, totalTime: number): number
   nextAvgTime(previousAvg: number, totalTime: number): number
 

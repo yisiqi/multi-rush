@@ -7,7 +7,7 @@
  *   2. 五档难度表完整覆盖 [minFactor, maxFactor] 内所有知识点，且不重复、不越界
  *   3. 幕参数合法：题数为正整数、时限 > 0、range 合法、难度分布长度/总和正确
  *   4. 节 / 拼图 / 星级 / 计时 / 掌握度 / 金币 / 解锁 / 排行榜 / PIN 各数值自洽
- *   5. rules 公式冒烟：掌握度因子边界、星级阈值、金币公式、解锁规则、派生规模
+ *   5. rules 公式冒烟：逐题难度变化、星级阈值、金币公式、解锁规则、派生规模
  *
  * 只做「结构不变量」校验（不锁死具体数值），所以正常调参不会误报；
  * 若确实要改结构（如加第 7 节、改档位数），按提示同步调整这里即可。
@@ -43,7 +43,7 @@ try {
       '浏览器与 Node 加载到的 config 不一致（UMD 分支写错？）',
     )
     check(
-      typeof sandbox.Gameplay.rules?.weightOf === 'function',
+      typeof sandbox.Gameplay.rules?.generateQuestions === 'function',
       '浏览器加载：rules 公式缺失',
     )
   }
@@ -61,7 +61,7 @@ const seenPairs = new Map()
 check(config.tiers.length >= 1, '至少需要一个难度档位')
 config.tiers.forEach((tier, index) => {
   check(tier.id === index, `档位 id 应连续：第 ${index} 个档位 id=${tier.id}`)
-  check(tier.name && tier.weight > 0, `档位 ${index} 缺少名称或权重 ≤ 0`)
+  check(!!tier.name, `档位 ${index} 缺少名称`)
   tier.pairs.forEach(([a, b]) => {
     check(
       Number.isInteger(a) && Number.isInteger(b) && a >= minFactor && b <= maxFactor && a <= b,
@@ -79,6 +79,24 @@ check(
   seenPairs.size === expectedPairs.size,
   `知识点数量不符：配置 ${seenPairs.size} 个 / 应有 ${expectedPairs.size} 个`,
 )
+
+const difficulty = config.difficulty
+const factorCount = maxFactor - minFactor + 1
+check(difficulty.baseByPair.length === factorCount, '逐题基础难度应覆盖每个因数')
+for (let a = minFactor; a <= maxFactor; a++) {
+  const row = difficulty.baseByPair[a - minFactor]
+  check(row?.length === maxFactor - a + 1, `缺少以 ${a} 开头的基础系数`)
+  for (let b = a; b <= maxFactor; b++) {
+    check(Number.isFinite(row?.[b - a]) && row[b - a] > 0, `${a}×${b} 的系数必须为正数`)
+    if (a < b) check(rules.baseDifficulty(b, a) > rules.baseDifficulty(a, b), `${b}×${a} 倒序应稍难`)
+  }
+}
+check(difficulty.reversedMultiplier > 1 && difficulty.reversedMultiplier <= 1.2, '倒序基础难度只应小幅上调')
+check(rules.baseDifficulty(9, 9) < rules.baseDifficulty(8, 8) &&
+  rules.baseDifficulty(9, 9) < rules.baseDifficulty(7, 8), '9×9 应保留易背平方题的低系数')
+check(new Set(difficulty.borrowDistances).size === difficulty.borrowDistances.length &&
+  difficulty.borrowDistances.every((distance) => Number.isInteger(distance) && distance > 0), '借题距离必须为互异的正整数')
+check(difficulty.sectionStep > 0 && difficulty.sectionStep < 1, '下一节起点应落在上一节的难度跨度内')
 
 /* ── 3. 幕 ───────────────────────────────────────────────────────── */
 check(config.levels.length >= 1, '至少需要一幕（levels 数组）')
@@ -120,25 +138,50 @@ check(config.puzzle.aspectRatio > 0, '拼图宽高比必须 > 0')
 
 /* ── 5. 星级 / 金币 ──────────────────────────────────────────────── */
 const starRows = config.scoring.stars
-check(starRows.length >= 1, '星级表不能为空')
+check(starRows.length === 3, '常规星级应有三档')
 for (let i = 1; i < starRows.length; i++) {
-  check(starRows[i].minRemainRatio <= starRows[i - 1].minRemainRatio, '星级表的剩余比例阈值必须从高到低排列')
-  check(starRows[i].stars < starRows[i - 1].stars, '星级表的星数必须从高到低排列')
+  check(starRows[i].coinsPerQuestion < starRows[i - 1].coinsPerQuestion, '金币积分阈值必须从高到低排列')
+  check(starRows[i].stars < starRows[i - 1].stars, '星级必须从高到低排列')
 }
-check(starRows[starRows.length - 1].minRemainRatio === 0, '星级表最后一行必须是兜底（minRemainRatio: 0）')
-check(rules.maxStars === starRows[0].stars, 'rules.maxStars 应等于星级表最高星')
-check(starRows.every((row) => row.stars >= 1), '星级必须 ≥ 1')
-const coins = config.scoring.coins
-check(coins.remainBlockMs > 0, '金币结算块时长必须 > 0')
-check(coins.perBlock >= 0 && coins.perfectBonus >= 0 && coins.firstClearBonus >= 0, '金币加成不能为负')
+check(starRows.at(-1).coinsPerQuestion === 0, '零金币积分通关也应有一星')
+check(rules.maxStars === rules.regularMaxStars + 1, '第四星应是全极致额外星')
+const grades = Object.entries(config.scoring.grades)
+for (const [i, [id, grade]] of grades.entries()) {
+  if (!Number.isFinite(grade.maxMs)) continue
+  check(rules.answerGrade(grade.maxMs) === id, `${id} 的时间上界应包含等号`)
+  check(rules.answerGrade(grade.maxMs + 1) === grades[i + 1][0], `${id} 上界后应落入下一档`)
+}
+// 实时累积分与整幕结算共用同一套命中规则。
+const hits = (ids) => ids.reduce((state, id) => rules.rhythmHit(state, id), rules.startRhythm())
+const mixed = hits(['perfect', 'great', 'perfect', 'perfect', 'good'])
+check(mixed.combo === 0 && mixed.perfectCombo === 0 && mixed.brokeCombo, '合格应打断两条连击')
+check(mixed.bestCombo === 4 && mixed.comboCoins === 7, '优秀应保留普通连击，仅连续极致增加极致连击奖励')
+const afterBreak = rules.rhythmHit(mixed, 'perfect')
+check(afterBreak.combo === 1 && afterBreak.hitCoins === 12, '断连后应从一重新计算')
+check(rules.rhythmHit(hits(['perfect', 'perfect']), null).correct === 2, '答错不能增加答对数')
+const failed = rules.scoreAct(mixed, 10, true)
+check(failed.stars === 0 && failed.coins === 0 && failed.firstClearBonus === 0, '失败不应发放星级或金币')
+for (const { n } of config.levels) {
+  const at = (id) => hits(Array(n).fill(id))
+  check(rules.scoreAct(at('miss'), n, false).stars === 1, '正确但全部用时超过 3.6 秒仍应通关')
+  check(rules.scoreAct(at('good'), n, false).stars === 1, '全部合格应为一星')
+  check(rules.scoreAct(at('great'), n, false).stars === 3, '全优秀连击应可得三星')
+  const clear = rules.scoreAct(at('perfect'), n, true)
+  check(clear.stars === 4 && clear.score === clear.answerCoins + clear.comboCoins &&
+    clear.coins === clear.score + clear.firstClearBonus + clear.perfectBonus, '全极致首通应发四星和完整金币')
+  const replay = rules.scoreAct(at('perfect'), n, false)
+  check(replay.stars === 4 && replay.coins === clear.coins - clear.firstClearBonus, '重刷不应再次发首通奖励')
+  const oneGreat = rules.scoreAct(hits([...Array(n - 1).fill('perfect'), 'great']), n, false)
+  check(oneGreat.stars === 3 && oneGreat.perfectBonus === 0, '整幕有一题优秀便不能获得第四星')
+  const target = rules.starTarget(3, n)
+  check(rules.scoreAct({ ...at('good'), comboCoins: target - at('good').answerCoins - 1 }, n, true).stars === 2,
+    '低于三星线一分时，首通奖励不应抬高星级')
+  check(rules.scoreAct({ ...at('good'), comboCoins: target - at('good').answerCoins }, n, false).stars === 3,
+    '恰好达到三星积分线时应获得三星')
+}
 
 /* ── 6. 计时 / 掌握度 ────────────────────────────────────────────── */
 check(config.timing.entryMs >= 0, '入场延迟不能为负')
-check(config.timing.fastAnswerRatio > 0 && config.timing.fastAnswerRatio <= 1, '极速判定比例应在 (0, 1]')
-const combo = config.timing.combo
-check(combo.windowMs > 0, '连击窗口必须 > 0')
-check(combo.drainCap > 0 && combo.drainDivisor > 0 && combo.decayTickMs > 0, '连击衰减参数必须 > 0')
-check(combo.minDisplay >= 1, '连击显示阈值应 ≥ 1')
 const warning = config.timing.warning
 check(warning.urgentRatio > 0 && warning.urgentRatio <= 1, '告警剩余比例应在 (0, 1]')
 check(warning.lastSecondsMs > 0 && warning.tickEveryMs > 0, '告警时长/间隔必须 > 0')
@@ -170,23 +213,85 @@ check(!!config.storage.saveKey && !!config.storage.profilesKey, '存档键不能
 check(config.storage.historyCap >= 1, '流水保留上限必须 ≥ 1')
 
 /* ── 8. 公式冒烟 ─────────────────────────────────────────────────── */
-check(rules.personalFactor(0) === 1 + config.difficulty.personal.span, 'personalFactor(0) 公式异常')
-check(rules.personalFactor(1) === config.difficulty.personal.base, 'personalFactor(1) 公式异常')
-check(near(rules.personalFactor(undefined), rules.personalFactor(config.difficulty.defaultMastery)), '缺省掌握度应等于 defaultMastery')
-check(rules.magnitudeFactor(1, 1) > 0, 'magnitudeFactor 必须为正')
-check(
-  rules.tierWeight(config.board.maxFactor + 1, config.board.maxFactor + 1) === config.difficulty.fallbackTierWeight,
-  '不存在的知识点应回退 fallbackTierWeight',
+const { minAdjustment, maxAdjustment, correct, slow, wrong } = difficulty.adaptive
+check(minAdjustment > -1 && minAdjustment < 0 && maxAdjustment > 0, '难度倍率范围应为正且允许升降')
+const fastMs = config.scoring.grades.perfect.maxMs
+const slowMs = config.scoring.grades.normal.maxMs + 1
+const firstWrong = rules.nextQuestionDifficulty(undefined, false, fastMs)
+const secondWrong = rules.nextQuestionDifficulty(firstWrong, false, fastMs)
+const recovered = rules.nextQuestionDifficulty(secondWrong, true, fastMs)
+const normal = rules.nextQuestionDifficulty(secondWrong, true, fastMs + 1)
+check(firstWrong.adjustment > 0 && secondWrong.adjustment - firstWrong.adjustment > firstWrong.adjustment,
+  '连续错第二次应比第一次提高更多')
+check(recovered.wrongStreak === 0 && recovered.adjustment < normal.adjustment && normal.adjustment < secondWrong.adjustment,
+  '答对重置错题连次并降低系数，极致应降低更多')
+check(near(rules.nextQuestionDifficulty(recovered, false, fastMs).adjustment - recovered.adjustment, wrong.start),
+  '答对后再错应恢复首次错题的增量')
+let slowResult = rules.nextQuestionDifficulty(undefined, true, slowMs)
+check(near(slowResult.adjustment, -correct.slow), '一次慢答仍给正确答案小幅降权')
+for (let count = 2; count <= slow.minStreak; count++) slowResult = rules.nextQuestionDifficulty(slowResult, true, slowMs)
+check(slowResult.adjustment > 0 && slowResult.slowStreak === slow.minStreak, '持续慢答最终应高于基础难度')
+check(rules.nextQuestionDifficulty(slowResult, true, slowMs - 1).slowStreak === 0, '普通档上界以内作答应中断慢答连次')
+const repeat = (isCorrect, elapsedMs) => Array.from({ length: 25 }).reduce(
+  (state) => rules.nextQuestionDifficulty(state, isCorrect, elapsedMs), undefined,
 )
-check(rules.starsFor(1) === rules.maxStars, '剩余 100% 应判定为最高星')
-check(rules.starsFor(-1) === 0, '负剩余比例应判定为 0 星')
-const fastLimit = Math.round(2000 * config.timing.fastAnswerRatio)
-check(rules.isFastAnswer(fastLimit, 2000) === true, 'isFastAnswer 边界内应为 true')
-check(rules.isFastAnswer(fastLimit + 1, 2000) === false, 'isFastAnswer 边界外应为 false')
-check(rules.coinsFor(0, 1, false) === 0, '无剩余时间的 1 星通关不应有金币')
-check(rules.coinsFor(0, rules.maxStars, true) === config.scoring.coins.perfectBonus + config.scoring.coins.firstClearBonus, '满星首通金币公式异常')
-const fullRemain = rules.totalLimitMs(config.levels[config.levels.length - 1])
-check(rules.coinsFor(fullRemain, 1, false) > 0, '整幕剩余时间应产生金币')
+check(repeat(true, fastMs).adjustment === minAdjustment && repeat(false, slowMs).adjustment === maxAdjustment,
+  '动态系数应钳制在上下限以内')
+const legacy = { '7x8': { mastery: config.mastery.min } }
+const migrated = rules.migrateQuestionDifficulty(legacy)
+check(migrated['7x8'].adjustment > 0 && migrated['7x8'].adjustment === migrated['8x7'].adjustment &&
+  migrated['7x8'] !== migrated['8x7'] && Object.keys(migrated).length === 2, '旧记录应为两个方向建立独立起点')
+const profile = { '8x7': secondWrong }
+check(rules.weightOf(8, 7, profile['8x7']) > rules.weightOf(8, 7) &&
+  rules.weightOf(7, 8, profile['7x8']) === rules.baseDifficulty(7, 8), '练习记录仅影响实际作答方向')
+
+// 用固定随机值验证熟练程度同时参与知识点和题面顺序的抽样。
+const generateAt = (level, progress, roll) => {
+  sandbox.level = level
+  sandbox.progress = progress
+  sandbox.roll = roll
+  return vm.runInContext('Math.random = () => roll; Gameplay.rules.generateQuestions(level, progress)', sandbox)
+}
+const hardestOnly = { ...config.levels[2], n: 1, dist: [0, 0, 0, 0, 1] }
+check(generateAt(hardestOnly, {}, 0.45)[0].key === '7x8' &&
+  generateAt(hardestOnly, { '9x8': secondWrong }, 0.45)[0].key === '8x9', '连续出错的方向应提升该知识点的抽中机会')
+const hardestBoth = { ...hardestOnly, n: 2 }
+const questionAt = (progress) => generateAt(hardestBoth, progress, 0.45).find((q) => q.key === '7x8')
+check(questionAt({}).a === 7 && questionAt(profile).a === 8, '同一知识点应优先复习记录较弱的题面顺序')
+const sections = config.board.chapters.map(({ id }) => config.levels.map((level) => rules.levelForSection(id, level.id)))
+for (const [sectionId, { first, last }] of Object.entries(config.timing.sectionLimits)) {
+  const levels = sections[Number(sectionId) - 1]
+  check(Number.isFinite(first) && Number.isFinite(last) && first >= last && last > 0,
+    `第 ${sectionId} 节的时限应为正数，并随幕缩短`)
+  check(levels && levels[0].qTime === first && levels.at(-1).qTime === last,
+    `第 ${sectionId} 节的首幕与末幕应使用配置的时限`)
+}
+const tierMean = (level) => level.dist.reduce((sum, share, tier) => sum + share * tier, 0)
+const harder = (next, prev) => (
+  rules.qLimitMs(next) < rules.qLimitMs(prev) && next.n >= prev.n && next.range >= prev.range &&
+  tierMean(next) >= tierMean(prev) - 1e-9
+)
+for (const [sectionIndex, levels] of sections.entries()) {
+  const previousSection = sections[sectionIndex - 1]
+  if (previousSection && levels.length > 1) {
+    check(harder(previousSection.at(-1), levels[0]) && harder(levels[0], previousSection[0]),
+      `第 ${sectionIndex + 1} 节的第一幕应比上一节末幕容易、比上一节首幕难`)
+  }
+  for (const [levelIndex, level] of levels.entries()) {
+    const tag = `第 ${sectionIndex + 1} 节第 ${level.id} 幕`
+    if (levelIndex > 0) check(harder(level, levels[levelIndex - 1]), `${tag} 应比上一幕难`)
+    if (previousSection && levels.length > 1) {
+      check(harder(level, previousSection[levelIndex]), `${tag} 应比上一节同一幕难`)
+    }
+    check(Number.isFinite(level.qTime) && rules.qLimitMs(level) > 0, `${tag} 的每题时限应为正数`)
+    for (const curve of [0, 0.5, 1]) {
+      const questions = rules.generateQuestions(level, profile, { curve })
+      check(questions.length === level.n && new Set(questions.map((q) => q.key)).size === level.n &&
+        questions.every(({ a, b, answer }) => Math.min(a, b) >= minFactor && Math.max(a, b) <= level.range && a * b === answer),
+      `${tag} 在曲线 ${curve} 下应满足题量、范围、不重复和答案要求`)
+    }
+  }
+}
 check(rules.nextMastery(0.5, true, 0) === Math.min(config.mastery.max, 0.5 + config.mastery.gain.fast), '快速答对掌握度公式异常')
 check(rules.nextMastery(0.5, false, 0) === Math.max(config.mastery.min, 0.5 - config.mastery.wrongLoss), '答错掌握度公式异常')
 check(rules.nextMastery(1, true, 0) === config.mastery.max, '掌握度上限未生效')
@@ -221,7 +326,9 @@ check(
 console.log('\n══════ 数值配置自检 ══════')
 console.log(`配置：1 章 × ${config.board.chapters.length} 节 × ${config.levels.length} 幕 · ` +
   `${config.tiers.length} 档难度 · ${rules.totalPieces} 块拼图`)
-console.log(`题目：${config.levels.map((lv) => `${lv.n}题/${lv.qTime}s`).join('、')}`)
+console.log(`每节首幕 → 末幕：${sections.map((levels) =>
+  [levels[0], levels.at(-1)].map((level) => `${level.n}题/${level.qTime.toFixed(2)}s`).join(' → '),
+).join('、')}`)
 if (warnings.length) {
   console.log(`\n⚠️  ${warnings.length} 条提醒`)
   warnings.forEach((w) => console.log(`   · ${w}`))

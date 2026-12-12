@@ -4,7 +4,7 @@
  */
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import { rules as R } from '../../../config/gameplay'
+import { config as G, rules as R } from '../../../config/gameplay'
 import { LEVELS } from '../core/difficulty'
 import { chapterImage, chapterOf, Save } from '../core/storage'
 import { useTheme } from '../theme/ThemeProvider'
@@ -25,6 +25,10 @@ export function LevelSheet({
   const { colors } = useTheme()
   const chapter = chapterOf(chapterId)
   const cleared = Save.chapterCleared(chapterId)
+  const gradeGuide = Object.values(G.scoring.grades)
+    .filter((grade) => Number.isFinite(grade.maxMs))
+    .map((grade) => `${grade.label} ≤ ${(grade.maxMs / 1000).toFixed(1)} 秒`)
+    .join(' · ')
 
   return (
     <Sheet visible={visible} onClose={onClose} labelledBy={`${chapter.name}选幕`}>
@@ -48,8 +52,14 @@ export function LevelSheet({
         </Pressable>
       </View>
 
+      <Text style={{ fontSize: 12, color: colors.text, fontWeight: '700', marginBottom: 3 }}>{gradeGuide}</Text>
+      <Text style={{ fontSize: 11, color: colors.muted, marginBottom: 8 }}>
+        优秀及以上触发连击 · 全幕极致可得四星
+      </Text>
       <ScrollView contentContainerStyle={{ gap: 5, paddingBottom: 4 }} showsVerticalScrollIndicator={false}>
-        {LEVELS.map((lv) => {
+        {LEVELS.map(({ id }) => {
+          const lv = R.levelForSection(chapterId, id)
+          const time = lv.qTime.toFixed(2)
           const unlocked = Save.levelUnlocked(chapterId, lv.id)
           const stars = Save.levelResult(chapterId, lv.id)?.stars ?? 0
           const isCurrent = unlocked && stars === 0
@@ -60,7 +70,7 @@ export function LevelSheet({
               disabled={!unlocked}
               onPress={() => onStart(lv.id)}
               accessibilityRole="button"
-              accessibilityLabel={`第 ${lv.id} 幕，${lv.n} 题，每题 ${lv.qTime.toFixed(1)} 秒${unlocked ? (stars ? `，已获 ${stars} 星` : '，当前幕') : '，未解锁'}`}
+              accessibilityLabel={`第 ${lv.id} 幕，${lv.n} 题，每题 ${time} 秒${unlocked ? (stars ? `，已获 ${stars} 星` : '，当前幕') : '，未解锁'}`}
               accessibilityState={{ disabled: !unlocked }}
               style={({ pressed }) => [
                 styles.levelRow,
@@ -110,14 +120,14 @@ export function LevelSheet({
                     marginTop: 2,
                   }}
                 >
-                  {lv.n} 题 · 每题 {lv.qTime.toFixed(1)} 秒
+                  {lv.n} 题 · 每题 {time} 秒
                 </Text>
               </View>
 
               <View style={styles.marks}>
                 {stars > 0 ? (
                   Array.from({ length: R.maxStars }).map((_, i) => (
-                    <Icon key={i} name="star" size={15} color={i < stars ? colors.gold : colors.lineStrong} />
+                    <Icon key={i} name="star" size={15} color={i >= stars ? colors.lineStrong : i === R.regularMaxStars ? colors.accentEdge : colors.gold} />
                   ))
                 ) : isCurrent ? (
                   <Icon name="arrow" size={18} color={colors.accentInk} />

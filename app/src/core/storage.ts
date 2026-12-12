@@ -6,7 +6,7 @@
  * 旧版单存档（multirush.save.v1）由 profiles.ts 在首次启动时迁移。
  */
 import { config as G, rules as R } from '../../../config/gameplay'
-import type { Chapter, HistoryEntry, LevelResult, Mastery, SaveData } from './types'
+import type { Chapter, HistoryEntry, LevelResult, SaveData } from './types'
 import { CHAPTERS } from './difficulty'
 
 /** 旧版单存档的键，只在迁移时读取 */
@@ -17,6 +17,7 @@ export function createDefaultSave(): SaveData {
     version: G.storage.saveVersion,
     chapters: {},
     mastery: {},
+    questionDifficulty: {},
     coins: 0,
     // 配置是深度冻结的单例，必须浅拷贝一份再放进存档
     settings: { ...G.defaults.settings },
@@ -33,6 +34,7 @@ export function normalizeSave(raw: Partial<SaveData> | null): SaveData {
     // 旧存档可能缺字段，逐项补默认值
     chapters: raw.chapters ?? {},
     mastery: raw.mastery ?? {},
+    questionDifficulty: { ...(raw.questionDifficulty ?? R.migrateQuestionDifficulty(raw.mastery)) },
     settings: { ...base.settings, ...(raw.settings ?? {}) },
     history: raw.history ?? [],
   }
@@ -156,28 +158,12 @@ export const Save = {
     return levelsPerChapter
   },
 
-  /* ── 掌握度 ── */
-  mastery(key: string): Mastery {
-    return (
-      this.data.mastery[key] ?? {
-        seen: 0,
-        correct: 0,
-        wrong: 0,
-        avgTime: 0,
-        mastery: G.mastery.initial,
-      }
-    )
-  },
-
-  updateMastery(key: string, correct: boolean, totalTime: number) {
-    const m = this.mastery(key)
-    m.seen++
-    if (correct) m.correct++
-    else m.wrong++
-    // 掌握度与平均用时公式统一由 rules 提供
-    m.mastery = R.nextMastery(m.mastery, correct, totalTime)
-    m.avgTime = R.nextAvgTime(m.avgTime, totalTime)
-    this.data.mastery[key] = m
+  recordAnswer(a: number, b: number, correct: boolean, totalTime: number) {
+    const pair = R.pairKey(a, b)
+    const question = R.questionKey(a, b)
+    const { mastery, questionDifficulty } = this.data
+    mastery[pair] = R.nextMasteryEntry(mastery[pair], correct, totalTime)
+    questionDifficulty[question] = R.nextQuestionDifficulty(questionDifficulty[question], correct, totalTime)
     this.persist()
   },
 

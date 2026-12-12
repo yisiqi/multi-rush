@@ -38,6 +38,7 @@
         version: G.storage.saveVersion,
         chapters: {},                       // { "1": { "1": {stars,time,best,date} } }
         mastery: {},                        // { "7x8": {seen,correct,wrong,avgTime,mastery} }
+        questionDifficulty: {},             // 按题面顺序独立记录，如 "7x8" / "8x7"
         coins: 0,
         settings: { ...G.defaults.settings }, // 配置被冻结 → 必须展开拷贝后再改
         history: [],
@@ -47,8 +48,15 @@
     load() {
       try {
         const raw = localStorage.getItem(this.KEY);
-        this.data = raw ? { ...this.defaults(), ...JSON.parse(raw) } : this.defaults();
-        this.data.settings = { ...this.defaults().settings, ...(this.data.settings || {}) };
+        const saved = raw ? JSON.parse(raw) : null;
+        const defaults = this.defaults();
+        this.data = {
+          ...defaults,
+          ...saved,
+          mastery: saved?.mastery ?? defaults.mastery,
+          questionDifficulty: saved?.questionDifficulty ?? R.migrateQuestionDifficulty(saved?.mastery),
+          settings: { ...defaults.settings, ...saved?.settings },
+        };
       } catch { this.data = this.defaults(); }
       return this.data;
     },
@@ -103,17 +111,12 @@
       return R.levelsPerChapter;
     },
 
-    /* ---------- 掌握度 ---------- */
-    mastery(key) {
-      return this.data.mastery[key] || { seen: 0, correct: 0, wrong: 0, avgTime: 0, mastery: G.mastery.initial };
-    },
-    updateMastery(key, correct, totalTime) {
-      const m = this.mastery(key);
-      m.seen++;
-      if (correct) m.correct++; else m.wrong++;
-      m.mastery = R.nextMastery(m.mastery, correct, totalTime);
-      m.avgTime = R.nextAvgTime(m.avgTime, totalTime);
-      this.data.mastery[key] = m;
+    recordAnswer(a, b, correct, totalTime) {
+      const pair = R.pairKey(a, b);
+      const question = R.questionKey(a, b);
+      const { mastery, questionDifficulty } = this.data;
+      mastery[pair] = R.nextMasteryEntry(mastery[pair], correct, totalTime);
+      questionDifficulty[question] = R.nextQuestionDifficulty(questionDifficulty[question], correct, totalTime);
       this.save();
     },
   };
@@ -190,36 +193,30 @@
     tap() { SFX.play(SFX.ID.KEY, { vol: 0.20, throttle: 28 }); },
     btn() { SFX.play(SFX.ID.TAP, { vol: 0.32, throttle: 60 }); },
 
-    correct(fast) {
-      SFX.play(SFX.ID.CORRECT, { vol: 0.55 });
-      if (fast) {
-        setTimeout(() => SFX.play(SFX.ID.PERFECT, { vol: 0.42 }), 90);
-        this.sparkle($('.answer'), 12);
+    correct(grade, rhythm) {
+      SFX.playRhythm(grade, rhythm);
+      const answer = $('.answer');
+      if (reduced() || !answer) return;
+      if (grade === 'great') this.sparkle(answer, 7);
+      if (grade === 'perfect') {
+        const chain = rhythm.perfectCombo >= 2;
+        const { x, y } = FX.toLocal(answer);
+        FX.ring(x, y, { r0: 24, r1: chain ? 82 : 62, life: 0.31, color: '#ffc561', width: chain ? 4 : 2 });
+        if (chain) FX.beam(x, y, { r0: 18, r1: 57, len: 14, life: 0.27, color: '#ffd58d' });
+        this.sparkle(answer, chain ? 22 : 10);
       }
     },
 
-    wrong() {
-      SFX.play(SFX.ID.WRONG, { vol: 0.66 });
-      setTimeout(() => SFX.play(SFX.ID.THUD, { vol: 0.40 }), 70);
+    wrong(timeout = false) {
+      SFX.play('wrong', { vol: timeout ? 0.52 : 0.75, rate: timeout ? 0.9 : 1 });
     },
 
-    timeout() {
-      SFX.play(SFX.ID.TIMEOUT, { vol: 0.55 });
-      setTimeout(() => SFX.play(SFX.ID.WRONG, { vol: 0.42 }), 120);
+    star(i) {
+      if (i === R.regularMaxStars) SFX.play('crown', { vol: 0.75 });
+      else SFX.play(SFX.ID.STAR, { vol: 0.42, rate: 1 + i * 0.12 });
     },
 
-    combo(n) {
-      SFX.playCombo(n);
-      if (n >= 3) this.sparkle($('.combo'), 8);
-    },
-
-    comboBreak() { SFX.play(SFX.ID.COMBO_BREAK, { vol: 0.38 }); },
-
-    star(i) { SFX.play(SFX.ID.STAR, { vol: 0.46, rate: 1 + i * 0.12 }); },
-
-    levelClear() { SFX.play(SFX.ID.LEVEL_CLEAR, { vol: 0.58 }); },
-    perfect() { SFX.play(SFX.ID.PERFECT, { vol: 0.5 }); },
-    fail() { SFX.play(SFX.ID.FAIL, { vol: 0.6 }); },
+    levelClear() { SFX.play(SFX.ID.LEVEL_CLEAR, { vol: 0.46 }); },
     piece() { SFX.play(SFX.ID.PUZZLE_FLY, { vol: 0.55 }); },
     puzzleDone() { SFX.play(SFX.ID.PUZZLE_DONE, { vol: 0.66 }); },
     warn() { SFX.play(SFX.ID.KEY, { vol: 0.26, rate: 1.35, throttle: 300 }); },
@@ -293,29 +290,25 @@
    * ══════════════════════════════════════════════════════════════════ */
   const Input = {
     buffer: '',
-    tShow: 0,
-    tFirstKey: 0,
-    tLastKey: 0,
-    tSubmit: 0,
+    tFirstKey: null,
+    tLastKey: null,
     armed: false,
     locked: false,
     onComplete: null,
 
     reset() {
       this.buffer = '';
-      this.tFirstKey = 0;
-      this.tLastKey = 0;
-      this.tSubmit = 0;
+      this.tFirstKey = null;
+      this.tLastKey = null;
       this.armed = false;
       this.locked = false;
     },
 
     digit(d) {
-      if (!this.armed || this.locked) return;
+      if (!Game.running || !this.armed || this.locked) return;
       if (this.buffer.length >= G.board.answerMaxDigits) return;   // 最大答案 81 → 最多两位
-      const now = performance.now();
-      if (!this.buffer) this.tFirstKey = now;
-      this.tLastKey = now;
+      this.tLastKey = Game.elapsed();
+      this.tFirstKey ??= this.tLastKey;
       this.buffer += d;
 
       UI.updateAnswer();
@@ -324,33 +317,27 @@
     },
 
     backspace() {
-      if (!this.armed || this.locked) return;
+      if (!Game.running || !this.armed || this.locked) return;
       if (!this.buffer) return;
       this.buffer = this.buffer.slice(0, -1);
-      this.tLastKey = performance.now();
+      this.tLastKey = Game.elapsed();
       UI.updateAnswer();
       UI.pressKey('delete');
       Juice.tap();
     },
 
     submit() {
-      if (!this.armed || this.locked || !this.buffer) return;
+      if (!Game.running || !this.armed || this.locked || !this.buffer) return;
       this.locked = true;
-      this.tSubmit = performance.now();
+      const totalTime = Game.elapsed();
       UI.pressKey('ok');
 
-      const value = parseInt(this.buffer, 10);
-      const timing = {
-        tShow: this.tShow,
-        tFirstKey: this.tFirstKey,
-        tLastKey: this.tLastKey,
-        tSubmit: this.tSubmit,
-        totalTime: this.tSubmit - this.tShow,
-        thinkTime: this.tFirstKey - this.tShow,
+      this.onComplete?.(parseInt(this.buffer, 10), {
+        totalTime,
+        thinkTime: this.tFirstKey,
         inputTime: this.tLastKey - this.tFirstKey,
-        commitTime: this.tSubmit - this.tLastKey,
-      };
-      this.onComplete && this.onComplete(value, timing);
+        commitTime: totalTime - this.tLastKey,
+      });
     },
   };
 
@@ -363,9 +350,7 @@
     level: null,
     questions: [],
     index: 0,
-    combo: 0,
-    maxCombo: 0,
-    comboTimer: 0,
+    rhythm: R.startRhythm(),
     attempts: [],
 
     qLimitMs: 0,
@@ -383,20 +368,18 @@
     start(ch, lv) {
       this.ch = ch;
       this.lv = lv;
-      this.level = Difficulty.LEVELS[lv - 1];
-      this.questions = Difficulty.generate(this.level, Save.data.mastery, {
+      this.level = R.levelForSection(ch, lv);
+      this.questions = Difficulty.generate(this.level, Save.data.questionDifficulty, {
         curve: Save.data.settings.curve,
       });
       this.index = 0;
-      this.combo = 0;
-      this.maxCombo = 0;
-      this.comboTimer = 0;
+      this.stopTimer();
+      this.rhythm = R.startRhythm();
       this.attempts = [];
       this.result = null;
-      this.paused = false;
+      this.paused = document.hidden;
       this.qLimitMs = R.qLimitMs(this.level);
 
-      UI.show('play', { focus: false });
       this.beginQuestion();
       window.scrollTo(0, 0);
     },
@@ -407,7 +390,6 @@
       this.qRemainMs = this.qLimitMs;
       this.lastTickSecond = -1;
       this.locked = true;
-      this.paused = false;
 
       UI.show('play', { focus: false });
       UI.animateQuestion();
@@ -416,13 +398,10 @@
 
       clearTimeout(this.pending);
       this.pending = setTimeout(() => {
-        this.tShow = performance.now();
-        Input.tShow = this.tShow;
         this.locked = false;
         Input.armed = true;
         Input.locked = false;
-        this.updateTimerUI();
-        if (!dialogEl.open && !this.paused) this.startQuestionTimer();
+        if (!dialogEl.open && !this.paused && !document.hidden) this.startQuestionTimer();
       }, reduced() ? 0 : G.timing.entryMs);
     },
 
@@ -432,23 +411,29 @@
       this.running = true;
       this.lastTick = performance.now();
 
+      $('.play-panel').dataset.locked = 'false';
+      UI.updateAnswer();
+
       const tick = (now) => {
         if (!this.running) return;
-        const dt = now - this.lastTick;
-        this.lastTick = now;
-        this.qRemainMs -= dt;
-
+        this.qRemainMs = this.remaining(now);
+        this.lastTick = Math.max(this.lastTick, now);
+        this.updateTimerUI();
         if (this.qRemainMs <= 0) {
-          this.qRemainMs = 0;
-          this.updateTimerUI();
           this.timeout();
           return;
         }
-        this.updateCombo(dt);
-        this.updateTimerUI();
         this.rafId = requestAnimationFrame(tick);
       };
       this.rafId = requestAnimationFrame(tick);
+    },
+
+    remaining(now = performance.now()) {
+      return Math.max(0, this.qRemainMs - (this.running ? Math.max(0, now - this.lastTick) : 0));
+    },
+
+    elapsed() {
+      return this.qLimitMs - this.remaining();
     },
 
     stopTimer() {
@@ -457,23 +442,32 @@
     },
 
     pause() {
+      this.qRemainMs = this.remaining();
       this.paused = true;
       this.stopTimer();
     },
 
     resume() {
-      if (!this.paused) return;
+      if (!this.paused || document.hidden || dialogEl.open) return;
       this.paused = false;
-      if (UI.route === 'play' && !this.locked && !dialogEl.open) this.startQuestionTimer();
+      if (UI.route === 'play' && !this.locked) this.startQuestionTimer();
     },
 
     /* ---------------------------------------------------------- 提交 */
     answer(value, timing) {
+      if (timing.totalTime >= this.qLimitMs) {
+        this.timeout();
+        return;
+      }
       this.stopTimer();
+      this.locked = true;
+      this.qRemainMs = this.qLimitMs - timing.totalTime;
+      this.updateTimerUI(false);
 
       const q = this.questions[this.index];
       const correct = value === q.answer;
-      const fast = R.isFastAnswer(timing.totalTime, this.qLimitMs);
+      const grade = correct ? R.answerGrade(timing.totalTime) : null;
+      this.rhythm = R.rhythmHit(this.rhythm, grade);
 
       this.attempts.push({
         a: q.a, b: q.b, answer: q.answer,
@@ -482,20 +476,15 @@
         ...timing,
         tier: q.tier,
       });
-      Save.updateMastery(q.key, correct, timing.totalTime);
+      Save.recordAnswer(q.a, q.b, correct, timing.totalTime);
 
       UI.lockPanel();
+      UI.updateRhythm();
 
-      if (correct) {
-        this.combo++;
-        this.maxCombo = Math.max(this.maxCombo, this.combo);
-        this.comboTimer = G.timing.combo.windowMs;
-
-        UI.setAnswerState('correct');
+      if (grade) {
+        UI.setAnswerState('correct', q.answer, grade);
         UI.markDot(this.index);
-        Juice.correct(fast);
-        if (this.combo >= G.timing.combo.minDisplay) setTimeout(() => Juice.combo(this.combo), 60);
-        UI.updateCombo(true);
+        Juice.correct(grade, this.rhythm);
 
         clearTimeout(this.pending);
         this.pending = setTimeout(
@@ -505,9 +494,6 @@
       } else {
         UI.setAnswerState('wrong', q.answer);
         Juice.wrong();
-        this.breakCombo();
-        this.comboTimer = 0;
-        UI.updateCombo(true);
 
         clearTimeout(this.pending);
         this.pending = setTimeout(
@@ -521,32 +507,28 @@
     timeout() {
       this.stopTimer();
       this.locked = true;
+      this.qRemainMs = 0;
+      this.updateTimerUI(false);
 
       const q = this.questions[this.index];
-      const now = performance.now();
 
       this.attempts.push({
         a: q.a, b: q.b, answer: q.answer,
         userAnswer: null, correct: false, timeout: true,
         remainMs: 0,
-        tShow: Input.tShow,
-        tFirstKey: Input.tFirstKey || 0,
-        tLastKey: Input.tLastKey || 0,
-        tSubmit: now,
         totalTime: this.qLimitMs,
-        thinkTime: Input.tFirstKey ? Input.tFirstKey - Input.tShow : this.qLimitMs,
-        inputTime: Input.tLastKey && Input.tFirstKey ? Input.tLastKey - Input.tFirstKey : 0,
+        thinkTime: Input.tFirstKey ?? this.qLimitMs,
+        inputTime: (Input.tLastKey ?? 0) - (Input.tFirstKey ?? 0),
         commitTime: 0,
         tier: q.tier,
       });
-      Save.updateMastery(q.key, false, this.qLimitMs);
+      Save.recordAnswer(q.a, q.b, false, this.qLimitMs);
 
       UI.lockPanel();
       UI.setAnswerState('timeout', q.answer);
-      Juice.timeout();
-      this.breakCombo();
-      this.comboTimer = 0;
-      UI.updateCombo(true);
+      this.rhythm = R.rhythmHit(this.rhythm, null);
+      UI.updateRhythm();
+      Juice.wrong(true);
 
       clearTimeout(this.pending);
       this.pending = setTimeout(
@@ -562,31 +544,13 @@
       this.beginQuestion();
     },
 
-    /* ---------------------------------------------------------- 连击 */
-    updateCombo(dt) {
-      if (this.comboTimer <= 0) return;
-      const drain = dt * R.comboDrainFactor(this.combo);
-      this.comboTimer -= drain;
-      if (this.comboTimer <= 0) {
-        this.comboTimer = 0;
-        this.breakCombo();
-        UI.updateCombo();
-        return;
-      }
-      UI.updateCombo();
-    },
-
-    breakCombo() {
-      if (this.combo >= G.timing.combo.minDisplay) Juice.comboBreak();
-      this.combo = 0;
-    },
-
     /* ---------------------------------------------------------- 计时 UI */
-    updateTimerUI() {
+    updateTimerUI(warn = true) {
       const frac = this.qLimitMs > 0 ? this.qRemainMs / this.qLimitMs : 0;
-      UI.setClock(this.qRemainMs, frac, R.isUrgent(frac));
+      const grade = R.answerGrade(this.qLimitMs - this.qRemainMs);
+      UI.setClock(this.qRemainMs, frac, R.isUrgent(frac), grade);
 
-      if (this.qRemainMs <= G.timing.warning.lastSecondsMs && this.qRemainMs > 0) {
+      if (warn && this.qRemainMs <= G.timing.warning.lastSecondsMs && this.qRemainMs > 0) {
         const sec = Math.ceil(this.qRemainMs / G.timing.warning.tickEveryMs);
         if (sec !== this.lastTickSecond) {
           this.lastTickSecond = sec;
@@ -596,16 +560,11 @@
     },
 
     /* ---------------------------------------------------------- 结算 */
-    async finish(passed, byTimeout = false) {
+    finish(passed, byTimeout = false) {
+      if (this.result) return;
       this.stopTimer();
       this.locked = true;
       clearTimeout(this.pending);
-
-      const n = this.questions.length;
-      const totalLimit = n * this.qLimitMs;
-      const totalRemain = this.attempts.reduce((s, a) => s + (a.remainMs || 0), 0);
-      const ratio = totalLimit > 0 ? totalRemain / totalLimit : 0;
-      const stars = passed ? Difficulty.stars(ratio) : 0;
 
       const times = this.attempts.map((a) => a.totalTime).filter((t) => t > 0);
       const used = times.reduce((s, t) => s + t, 0);
@@ -615,7 +574,8 @@
 
       const prev = Save.levelResult(this.ch, this.lv);
       const first = passed && (!prev || prev.stars === 0);
-      const coins = passed ? R.coinsFor(totalRemain, stars, first) : 0;
+      const score = R.scoreAct(this.rhythm, this.questions.length, first);
+      const { coins, stars } = score;
 
       Save.data.coins += coins;
       if (passed) {
@@ -638,13 +598,12 @@
       this.result = {
         success: passed,
         byTimeout,
-        stars,
+        ...score,
         time: used,
         count: this.attempts.length,
         correct: this.attempts.filter((a) => a.correct).length,
         average: avg,
         fastest,
-        coins,
         first,
         pair: [last.a ?? 0, last.b ?? 0],
         entry: last.userAnswer ?? null,
@@ -653,27 +612,25 @@
       UI.show('result', { focus: false });
 
       if (passed) {
+        const result = this.result;
+        const reveal = (delay, action) => setTimeout(() => {
+          if (this.result === result && UI.route === 'result') action();
+        }, delay);
         Juice.levelClear();
-        UI.animateStars(stars);
+        UI.animateStars();
         for (let i = 0; i < stars; i++) {
-          setTimeout(() => {
+          reveal(i === R.regularMaxStars ? 440 : 85 + i * 130, () => {
             Juice.star(i);
-            const star = $$('.result-stars > *')[i];
-            if (star) Juice.sparkle(star, 8);
-          }, 120 + i * 90);
+            Juice.sparkle($$('.result-stars > *')[i], i === R.regularMaxStars ? 24 : 8);
+          });
         }
-        if (stars >= R.maxStars) {
-          setTimeout(() => {
-            Juice.perfect();
-            Juice.confetti($('.result-panel'), 42);
-          }, 520);
+        if (stars >= R.regularMaxStars) {
+          reveal(stars === R.maxStars ? 450 : 350, () => Juice.confetti($('.result-panel'), stars === R.maxStars ? 64 : 32));
         }
         if (first) {
-          setTimeout(() => UI.flyPuzzlePiece(), 520);
-          if (this.lv === R.levelsPerChapter) setTimeout(() => UI.puzzleComplete(), 1100);
+          reveal(stars === R.maxStars ? 1040 : 520, () => UI.flyPuzzlePiece());
+          if (this.lv === R.levelsPerChapter) reveal(stars === R.maxStars ? 1630 : 1100, () => UI.puzzleComplete());
         }
-      } else {
-        Juice.fail();
       }
     },
   };
@@ -700,11 +657,11 @@
       </div>`;
     },
 
-    crumb(label, action = '') {
+    crumb(label, action = '', extra = '') {
       return `<div class="breadcrumb">
         <button class="icon-button" ${action ? `data-action="${action}"` : 'data-screen="home"'}
           aria-label="${action ? '离开本幕' : '返回首页'}">${this.icon('back')}</button>
-        <div class="breadcrumb-label">${label}</div>
+        <div class="breadcrumb-label">${label}</div>${extra}
       </div>`;
     },
 
@@ -785,6 +742,7 @@
       const q = g.questions[g.index];
       const count = g.level.n;
       const limit = g.level.qTime;
+      const score = g.rhythm.answerCoins + g.rhythm.comboCoins;
 
       const dots = Array.from({ length: count }, (_, i) =>
         `<i class="dot ${i < g.index ? 'done' : i === g.index ? 'current' : ''}"></i>`).join('');
@@ -797,19 +755,20 @@
         }).join('');
 
       return `<section class="game" aria-label="答题">
-        ${this.crumb(`${ch.name} <span aria-hidden="true">/</span> <b>第 ${g.lv} 幕</b>`, 'leave')}
+        ${this.crumb(`${ch.name} <span aria-hidden="true">/</span> <b>第 ${g.lv} 幕</b>`, 'leave',
+          `<span class="play-score" aria-label="本幕暂计 ${score} 金币">${this.icon('coin')}<b>${score}</b></span>`)}
         <div class="play-panel panel" data-locked="true">
           <div class="play-head">
             <div class="question-index">
               <b>第 ${g.index + 1} 题 / 共 ${count} 题</b>
-              <small>每题 ${limit.toFixed(1)} 秒</small>
+              <small>极致 ≤ ${(G.scoring.grades.perfect.maxMs / 1000).toFixed(1)} 秒</small>
             </div>
-            <div class="timer-zone" data-urgent="false">
+            <div class="timer-zone" data-grade="perfect" data-urgent="false">
               <div class="timer-block">${this.icon('clock')}<b><span id="time">${f2(limit)}</span><span class="units"> s</span></b></div>
               <span class="timer-label">本题剩余</span>
             </div>
           </div>
-          <div class="time-track" aria-hidden="true"><i style="transform:scaleX(1)"></i></div>
+          <div class="time-track" data-grade="perfect" aria-hidden="true"><i style="transform:scaleX(1)"></i></div>
           <div class="play-body">
             <div class="problem">
               <h1 class="equation" aria-label="${q.a} 乘以 ${q.b} 等于多少">
@@ -822,7 +781,7 @@
           </div>
           <div class="play-foot">
             <div class="dots" aria-hidden="true">${dots}</div>
-            <div class="combo" hidden>${this.icon('flame')}连击 ×<b>0</b><div class="combo-track" aria-hidden="true"><i></i></div></div>
+            <div class="combo" hidden></div>
           </div>
         </div>
         <p class="keyboard-tip">${this.icon('keyboard')}数字键输入 · Enter / 空格确认 · Backspace 删除</p>
@@ -838,22 +797,27 @@
 
       const title = success ? '闯关成功！' : missed ? '时间到了' : '再试一次';
       const subtitle = success
-        ? '这一幕全答对了。'
+        ? r.stars === R.maxStars ? '全幕极致，拿下第四颗星！' : r.stars === R.regularMaxStars ? '拿下三星！全幕极致可得第四颗星。' : `三星需要 ${r.threeStarTarget} 金币积分。`
         : missed
           ? '这题还没确认，看看答案再试一次。'
           : '离通关又近了一步，看看这道题。';
 
       const stars = Array.from({ length: R.maxStars }, (_, i) =>
         i < r.stars
-          ? `<img src="skin/assets/icons/reward-star.svg" alt="">`
+          ? `<img class="${i === R.regularMaxStars ? 'bonus-star' : ''}" src="skin/assets/icons/reward-star.svg" alt="">`
           : this.icon('star', 'off')).join('');
 
-      const stats = [
+      const stats = (success ? [
+        [r.score, '金币积分'],
+        [r.bestCombo ? `×${r.bestCombo}` : '—', '最高连击'],
+        [r.answerCoins, '答题金币'],
+        [`+${r.comboCoins}`, '连击加成'],
+      ] : [
         [`${r.correct} / ${r.count}`, '答对 / 已挑战'],
         [`${f2(r.time / 1000)} s`, '累计用时'],
         [`${f2(r.average / 1000)} s`, '平均每题'],
         [r.fastest ? `${f2(r.fastest / 1000)} s` : '—', '最快一题'],
-      ].map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
+      ]).map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join('');
 
       // 首通时拼图先按"尚未点亮新碎片"渲染，交给飞入动画补齐
       const ownedNow = Save.chapterCleared(Game.ch);
@@ -867,7 +831,9 @@
            ${this.puzzle(Game.ch, owned)}
            <div class="reward-tags">
              ${r.first ? `<span>${this.icon('puzzle')}新拼图 +1</span>` : ''}
-             <span>${this.icon('coin')}时间金币 +${r.coins}</span>
+             <span>${this.icon('coin')}入账金币 +${r.coins}</span>
+             ${r.firstClearBonus ? `<span>首通 +${r.firstClearBonus}</span>` : ''}
+             ${r.perfectBonus ? `<span>四星奖励 +${r.perfectBonus}</span>` : ''}
            </div>`
         : `<div class="reward-top"><h2 class="reward-title">这题的正确答案</h2></div>
            <div class="review">
@@ -925,7 +891,10 @@
       document.body.dataset.screen = route;
       const render = { home: () => this.home(), play: () => this.play(), result: () => this.result(), album: () => this.album() };
       screenEl.innerHTML = (render[route] || render.home)();
-      if (route === 'play') this.updateAnswer();
+      if (route === 'play') {
+        this.updateAnswer();
+        this.updateRhythm(false);
+      }
       if (focus) {
         window.scrollTo(0, 0);
         screenEl.focus({ preventScroll: true });
@@ -938,7 +907,7 @@
       if (eq && !reduced()) eq.classList.add('motion-question');
     },
 
-    setClock(remainMs, frac, urgent) {
+    setClock(remainMs, frac, urgent, grade) {
       const t = $('#time');
       if (t) t.textContent = f2(remainMs / 1000);
 
@@ -957,6 +926,8 @@
           zone.classList.add('motion-urgent');
         }
       }
+      if (zone && zone.dataset.grade !== grade) zone.dataset.grade = grade;
+      if (track && track.dataset.grade !== grade) track.dataset.grade = grade;
       if (track) track.dataset.urgent = String(urgent);
       if (label) label.textContent = urgent ? '快到时间了' : '本题剩余';
     },
@@ -968,11 +939,12 @@
       if (ok) ok.disabled = Input.locked || !Input.buffer;
     },
 
-    setAnswerState(state, correctAnswer) {
+    setAnswerState(state, correctAnswer, grade) {
       const out = $('.answer');
       const line = $('.feedback-line');
       if (out) {
         out.dataset.state = state;
+        if (grade) out.dataset.grade = grade;
         if (!reduced()) {
           out.classList.remove('motion-correct', 'motion-wrong', 'motion-timeout');
           void out.offsetWidth;
@@ -981,7 +953,11 @@
       }
       if (!line) return;
       line.dataset.state = state;
-      if (state === 'correct') line.textContent = '答对了！';
+      if (grade) {
+        const { hitCoins, brokeCombo } = Game.rhythm;
+        line.dataset.grade = grade;
+        line.textContent = `${G.scoring.grades[grade].label} · +${hitCoins}${brokeCombo ? ' · 连击中断' : ''}`;
+      }
       else if (state === 'wrong') line.textContent = `正确答案是 ${correctAnswer}`;
       else if (state === 'timeout') line.textContent = `时间到 · 正确答案是 ${correctAnswer}`;
     },
@@ -1007,32 +983,23 @@
       if (dot) { dot.classList.remove('current'); dot.classList.add('done'); }
     },
 
-    _comboShown: -1,
+    updateRhythm(animate = true) {
+      const rhythm = Game.rhythm;
+      const score = rhythm.answerCoins + rhythm.comboCoins;
+      const scoreEl = $('.play-score');
+      if (scoreEl) {
+        scoreEl.querySelector('b').textContent = score;
+        scoreEl.setAttribute('aria-label', `本幕暂计 ${score} 金币`);
+      }
 
-    updateCombo() {
       const el = $('.combo');
       if (!el) return;
-
-      const show = Game.combo >= G.timing.combo.minDisplay && Game.comboTimer > 0;
-      el.hidden = !show;
-
-      const b = el.querySelector('b');
-      if (b) b.textContent = Game.combo;
-
-      const fill = el.querySelector('.combo-track i');
-      if (fill) {
-        const frac = Math.max(0, Math.min(1, Game.comboTimer / G.timing.combo.windowMs));
-        fill.style.transform = `scaleX(${frac})`;
-        fill.parentElement.classList.toggle('low', frac < 0.28);
-      }
-
-      // 只在连击数变化时播放回弹，避免每帧重启动画
-      if (show && Game.combo !== this._comboShown && !reduced()) {
-        el.classList.remove('motion-combo');
-        void el.offsetWidth;
-        el.classList.add('motion-combo');
-      }
-      this._comboShown = show ? Game.combo : -1;
+      el.hidden = rhythm.combo < 2;
+      if (el.hidden) return;
+      const perfect = rhythm.perfectCombo >= 2;
+      el.dataset.perfect = String(perfect);
+      el.innerHTML = `${this.icon(perfect ? 'star' : 'flame')}连击 ×${rhythm.combo}${perfect ? ` · 极致 ×${rhythm.perfectCombo}` : ''}`;
+      if (animate && !reduced()) el.classList.add('motion-combo');
     },
 
     animateStars() {
@@ -1078,20 +1045,21 @@
     /* ---------------------------------------------------------- 选幕层 */
     showLevels(chId) {
       const ch = CHAPTERS[chId - 1];
-      const rows = Difficulty.LEVELS.map((lv) => {
+      const rows = Difficulty.LEVELS.map(({ id }) => {
+        const lv = R.levelForSection(chId, id);
         const unlocked = Save.levelUnlocked(chId, lv.id);
         const res = Save.levelResult(chId, lv.id);
         const stars = res?.stars || 0;
         const isCurrent = unlocked && stars === 0;
 
         const marks = stars
-          ? `<span class="visually-hidden">已获 ${stars} 星</span>` + this.icon('star').repeat(R.maxStars)
+          ? `<span class="visually-hidden">已获 ${stars} 星</span>` + Array.from({ length: R.maxStars }, (_, i) => this.icon('star', i >= stars ? 'off' : i === R.regularMaxStars ? 'bonus-star' : '')).join('')
           : isCurrent ? this.icon('arrow') : `<span class="visually-hidden">未解锁</span>${this.icon('lock')}`;
 
         return `<button class="level" ${isCurrent ? 'aria-current="step" ' : ''}
           ${unlocked ? `data-level="${lv.id}" data-chapter="${chId}"` : 'disabled'}>
           <span class="index">${lv.id}</span>
-          <span><b>第 ${lv.id} 幕</b><small>${lv.n} 题 · 每题 ${lv.qTime.toFixed(1)} 秒</small></span>
+          <span><b>第 ${lv.id} 幕</b><small>${lv.n} 题 · 每题 ${f2(lv.qTime)} 秒</small></span>
           <span class="marks ${stars ? 'stars' : ''}">${marks}</span>
         </button>`;
       }).join('');
@@ -1100,12 +1068,18 @@
         <img src="${this.art(chId - 1)}" alt="">
         <div><h2 id="dialogHeading">${ch.name}</h2><p>${ch.poem}</p></div>
         ${closeButton()}
-      </header><div class="levels">${rows}</div>`);
+      </header>
+      <div class="rhythm-guide">
+        <b>${Object.values(G.scoring.grades).filter((grade) => Number.isFinite(grade.maxMs))
+          .map((grade) => `${grade.label} ≤ ${(grade.maxMs / 1000).toFixed(1)} 秒`).join(' · ')}</b>
+        <span>优秀及以上触发连击 · 全幕极致可得四星</span>
+      </div>
+      <div class="levels">${rows}</div>`);
     },
 
     /* ---------------------------------------------------------- 离开确认层 */
     showLeave() {
-      if (this.route !== 'play') return;
+      if (this.route !== 'play' || (Game.locked && Input.armed)) return;
       Game.pause();
       openDialog(`<header class="dialog-head">
         <h2 id="dialogHeading">离开这次挑战？</h2>${closeButton()}
@@ -1223,7 +1197,7 @@
     if (UI.route !== 'play') return;
 
     if (event.key === 'Enter' || event.key === ' ') {
-      if (event.target.closest('a,summary,button')) return;
+      if (event.target.closest('a,summary,button:not(.key)')) return;
       event.preventDefault();
       Input.submit();
       return;

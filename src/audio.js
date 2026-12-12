@@ -12,45 +12,9 @@
   const BASE = 'assets/audio/sfx/';
   const MUSIC_BASE = 'assets/audio/music/';
 
-  /* ------------------------------------------------------------------
-   *  音效 ID 语义表（从 Tower Bloxx 反编译 + 声学分析得出）
-   *  ------------------------------------------------------------------
-   *  id    时长     音高/特征            原始用途              MultiRush 用途
-   *  ─────────────────────────────────────────────────────────────────────
-   *  13   1.63s   B6 起，宽带冲击        成就 / 开始          答对（主）
-   *  14   2.04s   E5→A2 长音            阳台块落地            —
-   *  15   1.90s   401→1838Hz 上扫        —                   拼图碎片飞入
-   *  16   4.78s   多段击打               —                   拼图集齐（全屏金光）
-   *  17   1.63s   宽带→低频              —                   连击断裂（备用）
-   *  18   0.98s   C#6 钟声              连击 ×1             连击 ×1
-   *  19   0.93s   D#6 钟声              连击 ×2             连击 ×2
-   *  20   0.93s   F6  钟声              连击 ×3             连击 ×3
-   *  21   0.93s   F#6 钟声              连击 ×4             连击 ×4
-   *  22   0.93s   G#6 钟声              连击 ×5             连击 ×5+
-   *  23   0.93s   A3 低钟声             连击兜底             连击断裂
-   *  24   4.04s   D5→A#3 下行琶音        —                   失败（下行）
-   *  25   0.46s   中频 pop              城市点击 / 菜单按钮   按钮 / 金币
-   *  26   1.67s   多脉冲                 —                   —
-   *  27   7.52s   长音 1302Hz            —                   背景（未用）
-   *  28   1.76s   中频长音              屋顶放置 = 塔完成     幕通过
-   *  29   1.21s   低频 boom              —                   星级揭晓
-   *  30   7.01s   长环境音               —                   背景（未用）
-   *  31   1.11s   噪声                   —                   抖动
-   *  32   8.96s   长噪声                 —                   背景（未用）
-   *  33   5.53s   高→低                  —                   背景（未用）
-   *  34  13.33s   长音                   —                   背景（未用）
-   *  35   2.88s   D4→C6 上升扫频         —                   极速答对 / 完美通过
-   *  36   1.51s   中频冲击              方块撞击 / 倒塌      答错（主）
-   *  37   0.46s   同 25                 屋顶生成             同 25
-   *  38   2.83s   F#5→G#5 上行           —                   倒计时警告（上行）
-   *  39   2.93s   F#5→F5 下行            —                   超时失败（下行）
-   *  40   2.41s   F#5 稳定               —                   暂停
-   *  41   0.19s   C#4 纯点击             —                   按键（极短）
-   *  42   0.56s   低频重击              首次落地             错误落地 / 重击
-   * ================================================================== */
+  const RHYTHM = ['normal', 'good', 'combo', 'perfect', 'miss', 'break', 'wrong', 'crown'];
 
   const SFX = {
-    /* 语义别名 —— 代码里只用这些名字，不用裸数字 */
     ID: {
       CORRECT: 13,          // 答对
       PUZZLE_FLY: 15,       // 拼图碎片飞入
@@ -79,11 +43,11 @@
 
     /* ---------------------------------------------------------- 预加载 */
     preload(ids) {
-      const list = ids || Object.values(this.ID).flat().filter((v) => typeof v === 'number');
+      const list = ids || Object.values(this.ID).flat().concat(RHYTHM);
       const uniq = [...new Set(list)];
       for (const id of uniq) {
         if (this._cache.has(id)) continue;
-        const a = new Audio(`${BASE}${id}.mp3`);
+        const a = new Audio(typeof id === 'string' ? `app/assets/audio/rhythm/${id}.wav` : `${BASE}${id}.mp3`);
         a.preload = 'auto';
         a.load();
         this._cache.set(id, a);
@@ -92,7 +56,7 @@
 
     /* ---------------------------------------------------------- 播放 */
     /**
-     * @param {number} id       音效 id
+     * @param {number|string} id       音效 id
      * @param {object} [opt]
      * @param {number} [opt.vol]      音量倍率（相对全局）
      * @param {number} [opt.rate]     播放速率（1 = 原速，>1 更快更高）
@@ -104,7 +68,7 @@
 
       if (throttle > 0) {
         const now = performance.now();
-        const last = this._lastPlay.get(id) || 0;
+        const last = this._lastPlay.get(id) ?? -Infinity;
         if (now - last < throttle) return;
         this._lastPlay.set(id, now);
       }
@@ -112,14 +76,11 @@
       const base = this._cache.get(id);
       if (!base) return;
 
-      // 克隆节点以支持重叠播放
-      const a = base.cloneNode();
-      a.volume = Math.max(0, Math.min(1, this.volume * vol));
-      a.playbackRate = rate;
-      const p = a.play();
-      if (p && p.catch) p.catch(() => {});
-      // 播完自动释放
-      a.addEventListener('ended', () => { a.src = ''; }, { once: true });
+      base.currentTime = 0;
+      base.volume = Math.max(0, Math.min(1, this.volume * vol));
+      base.preservesPitch = false;
+      base.playbackRate = rate;
+      base.play().catch(() => {});
     },
 
     /* ---------------------------------------------------------- 连击阶梯 */
@@ -129,6 +90,18 @@
       const idx = Math.min(ladder.length - 1, Math.max(0, combo - 1));
       // 原作规则：同一 id 已在播则从头重播，绝不叠加
       this.play(ladder[idx], { vol: 0.60 + Math.min(combo, 8) * 0.04, throttle: 90 });
+    },
+
+    playRhythm(grade, state) {
+      if (grade === 'perfect' || grade === 'great') {
+        this.play('combo', { vol: 0.68, rate: 2 ** (Math.min(state.combo - 1, 7) / 12) });
+        if (grade === 'perfect') {
+          this.play('perfect', { vol: state.perfectCombo >= 2 ? 0.7 : 0.42, rate: 1 + Math.min(state.perfectCombo - 1, 5) * 0.045 });
+        }
+      } else {
+        this.play(grade, { vol: state.brokeCombo ? 0.38 : 0.6 });
+        if (state.brokeCombo) this.play('break', { vol: 0.62 });
+      }
     },
 
     /* ---------------------------------------------------------- 音乐 */
@@ -161,7 +134,10 @@
     /* ---------------------------------------------------------- 设置 */
     setEnabled(v) {
       this.enabled = !!v;
-      if (!v) this.stopMusic();
+      if (!v) {
+        this.stopMusic();
+        for (const audio of this._cache.values()) audio.pause();
+      }
     },
     setVolume(v) {
       this.volume = Math.max(0, Math.min(1, v));

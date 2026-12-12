@@ -110,3 +110,43 @@
 .reward-pane .puzzle-grid {
   margin-top: 2px;
 }
+
+/* 节奏判定：时间条与命中信息使用同一套等级颜色。 */
+[data-grade="perfect"] { --grade-color: var(--gold); }
+[data-grade="great"] { --grade-color: var(--teal); }
+[data-grade="good"] { --grade-color: var(--green); }
+[data-grade="normal"] { --grade-color: var(--muted); }
+[data-grade="miss"] { --grade-color: var(--warn); }
+.timer-zone[data-grade]:not([data-urgent="true"]) .timer-block,
+.timer-zone[data-grade]:not([data-urgent="true"]) .timer-label,
+.feedback-line[data-grade],
+.answer[data-grade] { color: var(--grade-color); }
+.time-track[data-grade]:not([data-urgent="true"]) i { background: var(--grade-color); }
+.answer[data-grade] { border-color: var(--grade-color); }
+.answer[data-grade="perfect"] { background: var(--game-problem); }
+.feedback-line[data-grade] { font-weight: 850; }
+.motion-correct[data-grade="perfect"] { animation-name: perfectHit; }
+
+@keyframes perfectHit {
+  25% { transform: scale(1.16, 1.08); }
+  65% { transform: scale(.98); }
+}
+
+.play-score {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+  color: var(--hud-ink);
+  font-variant-numeric: tabular-nums;
+}
+.play-score .icon { width: 16px; height: 16px; }
+.play-foot .combo { width: auto; flex: none; color: var(--teal); }
+.play-foot .combo[hidden] { display: none; }
+.play-foot .combo[data-perfect="true"] { color: var(--gold); }
+.level .marks.stars .icon.off { fill: transparent; color: var(--line-strong); }
+.level .marks.stars .icon.bonus-star { color: var(--accent-edge); }
+.result-stars > .bonus-star { width: 36px; height: 36px; filter: drop-shadow(0 0 4px #ffc561aa); }
+.motion-stars > :nth-child(4) { animation-delay: 440ms; }
+.rhythm-guide { display: grid; gap: 3px; margin-bottom: 9px; color: var(--muted); font-size: 12px; }
+.rhythm-guide b { color: var(--text); }

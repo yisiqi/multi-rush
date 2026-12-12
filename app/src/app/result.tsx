@@ -44,6 +44,7 @@ export default function ResultScreen() {
   const owned = Save.chapterCleared(chId)
   const success = !!result?.success
   const first = !!result?.first
+  const fullPerfect = result?.stars === R.maxStars
 
   const [revealed, setRevealed] = useState(!(success && first))
   const [fly, setFly] = useState<PuzzleFlySpec | null>(null)
@@ -68,12 +69,17 @@ export default function ResultScreen() {
     if (!soundPlayed.current) {
       soundPlayed.current = true
       const stars = result?.stars ?? 0
-      SFX.play(SFX.ID.LEVEL_CLEAR, { vol: 0.58 })
+      SFX.play(SFX.ID.LEVEL_CLEAR, { vol: 0.46 })
       Hapt.reward()
-      const timers = Array.from({ length: stars }).map((_, i) =>
-        setTimeout(() => SFX.play(SFX.ID.STAR, { vol: 0.46, rate: 1 + i * 0.12 }), 120 + i * 90),
-      )
-      if (stars >= R.maxStars) setTimeout(() => SFX.play(SFX.ID.PERFECT, { vol: 0.5 }), 520)
+      const timers = Array.from({ length: stars }, (_, i) => {
+        if (i === R.regularMaxStars) {
+          return setTimeout(() => {
+            SFX.play(SFX.ID.CROWN, { vol: 0.75 })
+            Hapt.reward()
+          }, 440)
+        }
+        return setTimeout(() => SFX.play(SFX.ID.STAR, { vol: 0.42, rate: 1 + i * 0.12 }), 85 + i * 130)
+      })
       return () => timers.forEach(clearTimeout)
     }
   }, [success, result?.stars])
@@ -121,9 +127,9 @@ export default function ResultScreen() {
         return
       }
       launchFly()
-    }, 520)
+    }, fullPerfect ? 1040 : 520)
     return () => clearTimeout(timer)
-  }, [success, first, reduced, launchFly])
+  }, [success, first, fullPerfect, reduced, launchFly])
 
   /** 碎片落位：显示插画格，集齐时再补一段解锁反馈 */
   const finishFly = useCallback(() => {
@@ -154,7 +160,12 @@ export default function ResultScreen() {
   const shownOwned = success && first && !revealed ? Math.max(0, owned - 1) : owned
   const chapterComplete = success && owned >= R.piecesPerChapter
 
-  const statPairs: [string, string][] = [
+  const statPairs: [string, string][] = success ? [
+    [String(result.score), '金币积分'],
+    [result.bestCombo ? `×${result.bestCombo}` : '—', '最高连击'],
+    [String(result.answerCoins), '答题金币'],
+    [`+${result.comboCoins}`, '连击加成'],
+  ] : [
     [`${result.correct} / ${result.count}`, '答对 / 已挑战'],
     [`${(result.time / 1000).toFixed(2)} s`, '累计用时'],
     [`${(result.average / 1000).toFixed(2)} s`, '平均每题'],
@@ -189,7 +200,11 @@ export default function ResultScreen() {
       </Text>
       <Text style={{ fontSize: 13, color: colors.muted, marginTop: 4 }}>
         {success
-          ? '这一幕全答对了。'
+          ? fullPerfect
+            ? '全幕极致，拿下第四颗星！'
+            : result.stars === R.regularMaxStars
+              ? '拿下三星！全幕极致可得第四颗星。'
+              : `三星需要 ${result.threeStarTarget} 金币积分。`
           : result.byTimeout
             ? '这题还没确认，看看答案再试一次。'
             : '离通关又近了一步，看看这道题。'}
@@ -305,8 +320,18 @@ export default function ResultScreen() {
         ) : null}
         <View style={[styles.tag, { backgroundColor: '#ffcb79' }]}>
           <Icon name="coin" size={14} color={colors.gold} />
-          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.accentInk }}>时间金币 +{result.coins}</Text>
+          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.accentInk }}>入账金币 +{result.coins}</Text>
         </View>
+        {result.firstClearBonus > 0 ? (
+          <View style={[styles.tag, { backgroundColor: colors.inset }]}>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text }}>首通 +{result.firstClearBonus}</Text>
+          </View>
+        ) : null}
+        {result.perfectBonus > 0 ? (
+          <View style={[styles.tag, { backgroundColor: colors.inset }]}>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.gold }}>四星奖励 +{result.perfectBonus}</Text>
+          </View>
+        ) : null}
       </View>
     </View>
   ) : (

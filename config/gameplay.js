@@ -35,7 +35,7 @@
     /* ── 版本与本文件自身的信息 ───────────────────────────────────────── */
     meta: {
       /** 配置结构版本：字段增删改时 +1，方便存档/工具判断兼容性 */
-      schema: 1,
+      schema: 5,
       /** 最近一次调参日期（YYYY-MM-DD） */
       updatedAt: '2026-12-12',
     },
@@ -58,7 +58,7 @@
         sound: true,
         /** 'auto' | 'day' | 'night' */
         theme: 'auto',
-        /** 难度曲线 0~1：0 = 六幕几乎一样平缓，1 = 完整爬坡 */
+        /** 题目分布曲线 0~1：0 = 使用平缓分布，1 = 使用幕的完整分布 */
         curve: 1,
       },
     },
@@ -104,82 +104,86 @@
 
     /**
      * 五档难度表（a ≤ b，a,b ∈ [minFactor, maxFactor]，共 45 个知识点）。
-     * weight 只是「先验权重」，最终抽题权重还要乘个人掌握度与数值微调，
-     * 见 rules.weightOf()。
+     * 每幕用档位控制题量，同一档内用逐题基础难度和存档练习记录加权抽样。
      *
      *   T0 极简 ×1 恒等 / ×5 规则题        —— 不需记忆
      *   T1 简单 平方数锚点 / ×2 翻倍       —— 靠韵律就能记住，重复收益低
      *   T2 中等 需要真正记忆但不混淆
      *   T3 较难 相邻数相乘，易串味
-     *   T4 最难 7×8 / 8×9                  —— 全班错误率最高
+     *   T4 最难 7×8 / 8×9                  —— 优先作为进阶练习
      */
     tiers: [
       {
-        id: 0, name: '极简', weight: 0.15,
+        id: 0, name: '极简',
         pairs: [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [2, 5]],
       },
       {
-        id: 1, name: '简单', weight: 0.45,
+        id: 1, name: '简单',
         pairs: [[2, 2], [2, 3], [2, 4], [2, 6], [2, 7], [2, 8], [2, 9], [3, 3], [3, 4], [3, 5],
                 [4, 4], [4, 5], [5, 5], [5, 6], [5, 8], [6, 6], [7, 7], [8, 8], [9, 9]],
       },
       {
-        id: 2, name: '中等', weight: 1.00,
+        id: 2, name: '中等',
         pairs: [[3, 6], [3, 7], [3, 8], [3, 9], [4, 6], [4, 7], [4, 8], [4, 9], [5, 7], [5, 9]],
       },
       {
-        id: 3, name: '较难', weight: 1.80,
+        id: 3, name: '较难',
         pairs: [[6, 7], [6, 8], [6, 9], [7, 9]],
       },
       {
-        id: 4, name: '最难', weight: 2.60,
+        id: 4, name: '最难',
         pairs: [[7, 8], [8, 9]],
       },
     ],
 
     /**
-     * 每节 6 幕（字段名 levels 为历史命名，语义是「幕」）。
-     * 题数 n 决定整幕时长（n × qTime），dist 决定题目难度分布。
+     * 每节 6 幕，同时用这 6 组参数作为整章难度锚点。
+     * 实际每幕参数由 levelForSection 根据节、幕位置在相邻锚点间插值。
      *
-     *   qTime  每题独立时限（秒）。倒计时归零 → 该题判「未回答」。
-     *   range  本题允许的最大因数（前两幕收窄到 5 / 7，先建立信心）
+     *   qTime  每题独立时限（秒）的默认锚点；可用 timing.sectionLimits 指定某节的时限。
+     *   range  本幕允许的最大因数（从 5 逐步扩展到 9）
      *   dist   各档位占比，长度必须等于 tiers.length，总和为 1；
-     *          整数题数由最大余数法分配（rules 之外的 allocCounts）。
+     *          整数题数由最大余数法分配。
      */
     levels: [
       { id: 1, n: 10, qTime: 7.0, range: 5, dist: [0.40, 0.40, 0.20, 0.00, 0.00] },
-      { id: 2, n: 12, qTime: 6.5, range: 7, dist: [0.20, 0.40, 0.30, 0.10, 0.00] },
-      { id: 3, n: 12, qTime: 5.5, range: 9, dist: [0.00, 0.30, 0.40, 0.20, 0.10] },
-      { id: 4, n: 15, qTime: 4.5, range: 9, dist: [0.00, 0.20, 0.35, 0.30, 0.15] },
-      { id: 5, n: 15, qTime: 4.0, range: 9, dist: [0.00, 0.10, 0.30, 0.35, 0.25] },
-      { id: 6, n: 18, qTime: 3.5, range: 9, dist: [0.00, 0.00, 0.25, 0.40, 0.35] },
+      { id: 2, n: 12, qTime: 6.4, range: 7, dist: [0.20, 0.40, 0.30, 0.10, 0.00] },
+      { id: 3, n: 12, qTime: 5.8, range: 9, dist: [0.00, 0.30, 0.40, 0.20, 0.10] },
+      { id: 4, n: 15, qTime: 5.1, range: 9, dist: [0.00, 0.20, 0.35, 0.30, 0.15] },
+      { id: 5, n: 15, qTime: 4.4, range: 9, dist: [0.00, 0.10, 0.30, 0.35, 0.25] },
+      { id: 6, n: 18, qTime: 3.8, range: 9, dist: [0.00, 0.00, 0.25, 0.40, 0.35] },
     ],
 
-    /* ── 出题权重的三个因子 ──────────────────────────────────────────── */
     difficulty: {
-      /** 没见过的知识点初始掌握度（0~1） */
-      defaultMastery: 0.5,
-      /** 查不到知识点档位时的兜底先验权重 */
-      fallbackTierWeight: 1,
+      /** 口诀顺序 a≤b 的基础系数。第 a 行从 a×a 排到 a×9。 */
+      baseByPair: [
+        [0.16, 0.18, 0.19, 0.20, 0.17, 0.23, 0.24, 0.25, 0.26], // 1×1 ~ 1×9
+        [0.35, 0.40, 0.44, 0.28, 0.52, 0.62, 0.59, 0.63],       // 2×2 ~ 2×9
+        [0.42, 0.66, 0.58, 1.05, 1.26, 1.30, 1.12],             // 3×3 ~ 3×9
+        [0.49, 0.56, 1.16, 1.38, 1.32, 1.44],                   // 4×4 ~ 4×9
+        [0.39, 0.65, 0.84, 0.72, 0.89],                         // 5×5 ~ 5×9
+        [0.68, 1.88, 2.02, 2.16],                               // 6×6 ~ 6×9
+        [0.74, 2.85, 2.24],                                     // 7×7 ~ 7×9
+        [0.67, 2.72],                                           // 8×8 ~ 8×9
+        [0.47],                                                 // 9×9
+      ],
+      reversedMultiplier: 1.08,
 
-      /**
-       * 个人掌握度修正：personalFactor = base + span × (1 − mastery)
-       *   mastery 1.0（从没错过）→ 1.0 倍
-       *   mastery 0.5（错一半）  → 2.0 倍
-       *   mastery 0.0（一直错）  → 3.0 倍
-       */
-      personal: { base: 1, span: 2 },
+      /** 逐题修正范围为基础系数的 0.5~3 倍。速度阈值与评分共用。 */
+      adaptive: {
+        minAdjustment: -0.5, maxAdjustment: 2,
+        wrong: { start: 0.35, step: 0.20, maxStreak: 4 },
+        correct: { fast: 0.32, normal: 0.18, slow: 0.10 },
+        slow: { minStreak: 2, step: 0.25, maxStreak: 4 },
+      },
 
-      /**
-       * 数值微调：magnitudeFactor = base + span × (a×b) / maxFactor²
-       *   乘积越小越降权、越大越升权，范围约 0.85 ~ 1.15
-       */
-      magnitude: { base: 0.85, span: 0.3 },
+      /** 某档题量不足时，依次从前后相邻档借题。 */
+      borrowDistances: [1, 2],
 
-      /** 某档位可用知识点不够时，从相邻档位借题的搜索深度与距离 */
-      borrow: { depth: 5, distances: [1, 2] },
+      /** 下一节第一幕从上一节难度跨度的 70% 起步，保留 30% 的回落。 */
+      sectionStep: 0.7,
 
-      /** 难度曲线 curve=0 时，所有幕都向这个下标的幕看齐（第 3 幕 = 最平缓的中段） */
+      /** curve=0 时，各幕使用这个锚点的题目分布。 */
       flatLevelIndex: 2,
     },
 
@@ -187,42 +191,35 @@
      *  三、计时、连击与作答节奏
      * ====================================================================*/
     timing: {
-      /** 题目入场 → 可作答的延迟（入场动画期间不计时、忽略输入） */
-      entryMs: 300,
-      /** 作答时间 ≤ 本题时限 × 该比例 → 判「极速答对」，触发额外音效 */
-      fastAnswerRatio: 0.45,
-
-      /** 连击窗口：答对后重置，随时间衰减，衰减完断连击 */
-      combo: {
-        /** 答对后满血窗口（毫秒） */
-        windowMs: 10000,
-        /** 连击数 ≥ 该值才显示连击 UI / 播连击音 */
-        minDisplay: 2,
-        /** 衰减公式：drainFactor = (drainCap − min(combo, drainCap)) / drainDivisor */
-        drainCap: 7,
-        drainDivisor: 6,
-        /** 原生版用定时器衰减，这里的步长（毫秒）；Web 版用每帧 dt 计算 */
-        decayTickMs: 250,
+      /** 按节号指定首幕和末幕的每题硬时限（秒），节内逐幕插值。 */
+      sectionLimits: {
+        3: { first: 6.05, last: 4.95 },
+        4: { first: 5.2, last: 3.95 },
+        5: { first: 4.2, last: 3.0 },
+        6: { first: 3.3, last: 2.4 },
       },
+
+      /** 题目入场 → 可作答的延迟（入场动画期间不计时、忽略输入） */
+      entryMs: 160,
 
       /** 时间告警 */
       warning: {
         /** 剩余比例 ≤ 该值 → 进度条/数字变红 */
-        urgentRatio: 0.35,
+        urgentRatio: 0.12,
         /** 最后多少毫秒开始每秒滴答提示 */
-        lastSecondsMs: 3000,
+        lastSecondsMs: 1000,
         /** 提示节流间隔（毫秒） */
         tickEveryMs: 1000,
       },
 
       /** 作答反馈后停留多久再切题（毫秒） */
       feedback: {
-        correctNextMs: 420,
-        wrongFinishMs: 1250,
-        timeoutFinishMs: 1400,
+        correctNextMs: 320,
+        wrongFinishMs: 420,
+        timeoutFinishMs: 420,
         /** 系统「减少动态效果」时缩短反馈停留 */
         reduced: {
-          correctNextMs: 60,
+          correctNextMs: 240,
           wrongFinishMs: 200,
           timeoutFinishMs: 200,
         },
@@ -230,7 +227,7 @@
     },
 
     /* ======================================================================
-     *  四、掌握度（自适应出题的数据基础）
+     *  四、掌握度（正倒序合并的答题统计）
      * ====================================================================*/
     mastery: {
       /** 初始掌握度 0~1 */
@@ -256,29 +253,22 @@
      *  五、评分、星级与奖励
      * ====================================================================*/
     scoring: {
-      /**
-       * 星级表：按「全部题目剩余时间总和 / 总时限」的剩余比例判定。
-       * 从高到低匹配；必须包含兜底行（minRemainRatio: 0，通常 1 星）。
-       * 3 星同时是「完美加成」的触发条件。
-       */
-      stars: [
-        { stars: 3, minRemainRatio: 0.35 },
-        { stars: 2, minRemainRatio: 0.18 },
-        { stars: 1, minRemainRatio: 0 },
-      ],
-
-      /**
-       * 时间金币：floor(剩余总毫秒 / remainBlockMs) × perBlock
-       *         + 3 星加成 perfectBonus
-       *         + 首次通关加成 firstClearBonus
-       * 只有通关才发金币；失败为 0。
-       */
-      coins: {
-        remainBlockMs: 5000,
-        perBlock: 10,
-        perfectBonus: 20,
-        firstClearBonus: 50,
+      // 按作答时间升序匹配。失误仍答对，但没有金币。
+      grades: {
+        perfect: { label: '极致', maxMs: 2200, coins: 12, keepsCombo: true },
+        great: { label: '优秀', maxMs: 2800, coins: 9, keepsCombo: true },
+        good: { label: '合格', maxMs: 3000, coins: 6, keepsCombo: false },
+        normal: { label: '普通', maxMs: 3600, coins: 3, keepsCombo: false },
+        miss: { label: '失误', maxMs: Infinity, coins: 0, keepsCombo: false },
       },
+      combo: { cap: 5, perfectCap: 3 },
+      // 星级只比较答题金币和连击加成，首通和第四星奖励另外入账。
+      stars: [
+        { stars: 3, coinsPerQuestion: 11 },
+        { stars: 2, coinsPerQuestion: 7 },
+        { stars: 1, coinsPerQuestion: 0 },
+      ],
+      coins: { fullPerfectBonus: 30, firstClearBonus: 50 },
     },
 
     /* ======================================================================
@@ -329,6 +319,7 @@
 
   /** 知识点归一化键：a×b 与 b×a 视为同一个知识点 */
   const pairKey = (a, b) => `${Math.min(a, b)}x${Math.max(a, b)}`;
+  const questionKey = (a, b) => `${a}x${b}`;
 
   /** 知识点 → 档位 */
   const TIER_OF = new Map();
@@ -336,10 +327,40 @@
     tier.pairs.forEach(([a, b]) => TIER_OF.set(pairKey(a, b), tier));
   });
 
+  function adjustmentOf(value) {
+    const { minAdjustment, maxAdjustment } = config.difficulty.adaptive;
+    return Number.isFinite(value) ? clamp(value, minAdjustment, maxAdjustment) : 0;
+  }
+
+  /** 最大余数法分配各档题数。 */
+  function allocCounts(n, dist) {
+    const raw = dist.map((share) => n * share);
+    const counts = raw.map(Math.floor);
+    const order = raw.map((value, index) => ({ index, remainder: value - counts[index] }))
+      .sort((a, b) => b.remainder - a.remainder);
+    const remaining = n - counts.reduce((sum, count) => sum + count, 0);
+    for (let i = 0; i < remaining; i++) counts[order[i].index]++;
+    return counts;
+  }
+
+  function weightedSample(items, weightOf, count) {
+    const pool = items.map((item) => ({ item, weight: weightOf(item) }));
+    const picked = [];
+    while (picked.length < count && pool.length) {
+      let roll = Math.random() * pool.reduce((sum, row) => sum + row.weight, 0);
+      const index = pool.findIndex(({ weight }) => (roll -= weight) < 0);
+      picked.push(pool.splice(index, 1)[0].item);
+    }
+    return picked;
+  }
+
   const rules = {
     /* ── 派生规模（改节/幕/拼图数量时，UI 自动跟着变）────────────────── */
     get maxStars() {
-      return config.scoring.stars.reduce((max, row) => Math.max(max, row.stars), 0);
+      return rules.regularMaxStars + 1;
+    },
+    get regularMaxStars() {
+      return config.scoring.stars[0].stars;
     },
     get chapterCount() {
       return config.board.chapters.length;
@@ -372,52 +393,85 @@
     totalLimitMs(level) {
       return level.n * rules.qLimitMs(level);
     },
-    /** 是否极速答对 */
-    isFastAnswer(totalTimeMs, limitMs) {
-      return totalTimeMs <= limitMs * config.timing.fastAnswerRatio;
-    },
     /** 剩余比例是否进入告警区 */
     isUrgent(remainRatio) {
       return remainRatio <= config.timing.warning.urgentRatio;
     },
-    /** 连击窗口衰减系数：越连越宽容 */
-    comboDrainFactor(combo) {
-      const { drainCap, drainDivisor } = config.timing.combo;
-      return (drainCap - Math.min(combo, drainCap)) / drainDivisor;
-    },
 
     /* ── 难度 ─────────────────────────────────────────────────────────── */
+    levelForSection(sectionId, levelId) {
+      const lastSection = rules.chapterCount - 1;
+      const lastLevel = rules.levelsPerChapter - 1;
+      const sectionIndex = clamp((Math.trunc(sectionId) || 1) - 1, 0, lastSection);
+      const levelIndex = clamp((Math.trunc(levelId) || 1) - 1, 0, lastLevel);
+      const { sectionStep } = config.difficulty;
+      const actProgress = lastLevel ? levelIndex / lastLevel : 0;
+      const span = lastSection * sectionStep + 1;
+      const position = lastLevel * ((sectionIndex * sectionStep + actProgress) / span);
+      const index = Math.floor(position);
+      const lower = config.levels[index];
+      const upper = config.levels[Math.min(index + 1, lastLevel)];
+      const mix = (a, b) => a + (b - a) * (position - index);
+      const limits = config.timing.sectionLimits[sectionIndex + 1];
+      const qTime = limits
+        ? limits.first + (limits.last - limits.first) * actProgress
+        : mix(lower.qTime, upper.qTime);
+
+      return {
+        id: levelIndex + 1,
+        n: Math.round(mix(lower.n, upper.n)),
+        qTime: Math.round(qTime * 100) / 100,
+        range: Math.round(mix(lower.range, upper.range)),
+        dist: lower.dist.map((share, tier) => mix(share, upper.dist[tier])),
+      };
+    },
     pairKey,
+    questionKey,
     /** 知识点档位（找不到返回 null） */
     tierOf(a, b) {
       return TIER_OF.get(pairKey(a, b)) || null;
     },
-    /** 档位先验权重 */
-    tierWeight(a, b) {
-      const tier = rules.tierOf(a, b);
-      return tier ? tier.weight : config.difficulty.fallbackTierWeight;
+    baseDifficulty(a, b) {
+      const row = Math.min(a, b) - config.board.minFactor;
+      const base = config.difficulty.baseByPair[row]?.[Math.abs(a - b)] ?? 1;
+      return a > b ? base * config.difficulty.reversedMultiplier : base;
     },
-    /** 个人掌握度修正（入参是 0~1 的掌握度数值，不是 mastery 条目） */
-    personalFactor(masteryValue) {
-      const m = typeof masteryValue === 'number' && isFinite(masteryValue)
-        ? clamp(masteryValue, config.mastery.min, config.mastery.max)
-        : config.difficulty.defaultMastery;
-      const { base, span } = config.difficulty.personal;
-      return base + span * (1 - m);
+    weightOf(a, b, progress) {
+      return rules.baseDifficulty(a, b) * (1 + adjustmentOf(progress?.adjustment));
     },
-    /** 数值微调：乘积越大越难 */
-    magnitudeFactor(a, b) {
-      const { base, span } = config.difficulty.magnitude;
-      const max = config.board.maxFactor;
-      return base + (span * (a * b)) / (max * max);
+    /** 旧记录合并了正倒序，两种题型继承同一个起点，后续分别更新。 */
+    migrateQuestionDifficulty(mastery) {
+      const progress = {};
+      for (const tier of config.tiers) {
+        for (const [a, b] of tier.pairs) {
+          const value = mastery?.[pairKey(a, b)]?.mastery;
+          if (!Number.isFinite(value)) continue;
+          const { initial, min, max } = config.mastery;
+          const adjustment = adjustmentOf(initial - clamp(value, min, max));
+          progress[questionKey(a, b)] = { adjustment, wrongStreak: 0, slowStreak: 0 };
+          if (a !== b) progress[questionKey(b, a)] = { ...progress[questionKey(a, b)] };
+        }
+      }
+      return progress;
     },
-    /** 综合权重 = 档位 × 掌握度 × 数值 */
-    weightOf(a, b, masteryValue) {
-      return rules.tierWeight(a, b) * rules.personalFactor(masteryValue) * rules.magnitudeFactor(a, b);
+    nextQuestionDifficulty(previous, isCorrect, elapsedMs) {
+      const { wrong, correct, slow } = config.difficulty.adaptive;
+      const adjustment = adjustmentOf(previous?.adjustment);
+      if (!isCorrect) {
+        const wrongStreak = Math.min((previous?.wrongStreak ?? 0) + 1, wrong.maxStreak);
+        const increase = wrong.start + (wrongStreak - 1) * wrong.step;
+        return { adjustment: adjustmentOf(adjustment + increase), wrongStreak, slowStreak: 0 };
+      }
+
+      const { perfect, normal } = config.scoring.grades;
+      const isSlow = elapsedMs > normal.maxMs;
+      const slowStreak = isSlow ? Math.min((previous?.slowStreak ?? 0) + 1, slow.maxStreak) : 0;
+      const recovery = isSlow ? correct.slow : elapsedMs <= perfect.maxMs ? correct.fast : correct.normal;
+      const slowPenalty = slowStreak >= slow.minStreak ? (slowStreak - slow.minStreak + 1) * slow.step : 0;
+      return { adjustment: adjustmentOf(adjustment - recovery + slowPenalty), wrongStreak: 0, slowStreak };
     },
     /**
-     * 难度曲线插值：curve=0 时全部幕向 flatLevelIndex 那一幕的分布看齐，
-     * curve=1 时保持幕自身分布。
+     * curve=0 时使用 flatLevelIndex 锚点的分布，curve=1 时使用实际幕的分布。
      */
     curveDist(level, curve) {
       const c = clamp(typeof curve === 'number' ? curve : config.defaults.settings.curve, 0, 1);
@@ -425,21 +479,109 @@
       return level.dist.map((d, i) => d + ((flat.dist[i] ?? d) - d) * (1 - c));
     },
 
-    /* ── 评价 ─────────────────────────────────────────────────────────── */
-    /** 星级：剩余时间比例 → 星级（0 表示未通过，由调用方保证只有通关才调用） */
-    starsFor(remainRatio) {
-      const ratio = typeof remainRatio === 'number' && isFinite(remainRatio) ? remainRatio : 0;
-      for (const row of config.scoring.stars) {
-        if (ratio >= row.minRemainRatio) return row.stars;
+    generateQuestions(level, progress = {}, { curve, focus } = {}) {
+      const counts = allocCounts(level.n, rules.curveDist(level, curve));
+      const inRange = config.tiers.map((tier) => tier.pairs.filter(([, b]) => b <= level.range));
+      const pools = focus?.length
+        ? inRange.map((pairs) => pairs.filter(([a, b]) => focus.includes(a) || focus.includes(b)))
+        : inRange;
+      const chosen = new Set();
+      const weight = (a, b) => rules.weightOf(a, b, progress[questionKey(a, b)]);
+      // 正倒序共享一个知识点的名额，避免两个方向挤掉平方题。
+      const pairWeight = ([a, b]) => (weight(a, b) + weight(b, a)) / 2;
+      const available = (pairs) => pairs.filter((pair) => !chosen.has(pair));
+
+      for (const [tier, count] of counts.entries()) {
+        if (!count) continue;
+        const pool = available(pools[tier]);
+        for (const distance of config.difficulty.borrowDistances) {
+          if (pool.length >= count) break;
+          for (const neighbor of [tier - distance, tier + distance]) {
+            if (pool.length >= count) break;
+            if (pools[neighbor]) pool.push(...available(pools[neighbor]));
+          }
+        }
+        for (const pair of weightedSample(pool, pairWeight, count)) chosen.add(pair);
       }
-      return 0;
+
+      // 先尽用专项池，再用本幕范围内的其他题补齐。
+      for (const source of [pools, inRange]) {
+        const remaining = level.n - chosen.size;
+        if (remaining <= 0) break;
+        for (const pair of weightedSample(available(source.flat()), pairWeight, remaining)) chosen.add(pair);
+      }
+
+      const shuffled = [...chosen];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      return shuffled.map(([a, b]) => {
+        const forward = weight(a, b);
+        const reverse = weight(b, a);
+        const flip = a !== b && Math.random() * (forward + reverse) >= forward;
+        return {
+          a: flip ? b : a,
+          b: flip ? a : b,
+          answer: a * b,
+          key: pairKey(a, b),
+          tier: rules.tierOf(a, b).id,
+        };
+      });
     },
-    /** 通关金币：剩余时间 + 完美加成 + 首通加成 */
-    coinsFor(totalRemainMs, stars, firstClear) {
-      const { remainBlockMs, perBlock, perfectBonus, firstClearBonus } = config.scoring.coins;
-      const blocks = Math.floor(Math.max(0, totalRemainMs) / remainBlockMs);
-      const perfect = stars >= rules.maxStars;
-      return blocks * perBlock + (perfect ? perfectBonus : 0) + (firstClear ? firstClearBonus : 0);
+
+    /* ── 评价 ─────────────────────────────────────────────────────────── */
+    answerGrade(elapsedMs) {
+      for (const [id, grade] of Object.entries(config.scoring.grades)) {
+        if (elapsedMs <= grade.maxMs) return id;
+      }
+      return 'miss';
+    },
+    startRhythm() {
+      return {
+        correct: 0, combo: 0, perfectCombo: 0, bestCombo: 0,
+        answerCoins: 0, comboCoins: 0, hitCoins: 0, brokeCombo: false,
+      };
+    },
+    rhythmHit(state, id) {
+      const grade = id ? config.scoring.grades[id] : null;
+      const combo = grade?.keepsCombo ? state.combo + 1 : 0;
+      const perfectCombo = id === 'perfect' ? state.perfectCombo + 1 : 0;
+      const { cap, perfectCap } = config.scoring.combo;
+      const comboCoins = clamp(combo - 1, 0, cap) + clamp(perfectCombo - 1, 0, perfectCap);
+      const answerCoins = grade?.coins ?? 0;
+      return {
+        correct: state.correct + (grade ? 1 : 0),
+        combo,
+        perfectCombo,
+        bestCombo: Math.max(state.bestCombo, combo),
+        answerCoins: state.answerCoins + answerCoins,
+        comboCoins: state.comboCoins + comboCoins,
+        hitCoins: answerCoins + comboCoins,
+        brokeCombo: state.combo >= 2 && combo === 0,
+      };
+    },
+    starTarget(stars, questionCount) {
+      const row = config.scoring.stars.find((row) => row.stars === stars);
+      return row ? row.coinsPerQuestion * questionCount : 0;
+    },
+    scoreAct(state, questionCount, firstClear) {
+      const passed = questionCount > 0 && state.correct === questionCount;
+      const answerCoins = passed ? state.answerCoins : 0;
+      const comboCoins = passed ? state.comboCoins : 0;
+      const score = answerCoins + comboCoins;
+      const fullPerfect = passed && state.perfectCombo === questionCount;
+      const stars = fullPerfect ? rules.maxStars : passed
+        ? config.scoring.stars.find((row) => score >= rules.starTarget(row.stars, questionCount)).stars
+        : 0;
+      const perfectBonus = fullPerfect ? config.scoring.coins.fullPerfectBonus : 0;
+      const firstClearBonus = passed && firstClear ? config.scoring.coins.firstClearBonus : 0;
+      return {
+        stars, score, answerCoins, comboCoins, perfectBonus, firstClearBonus,
+        coins: score + perfectBonus + firstClearBonus,
+        bestCombo: state.bestCombo,
+        threeStarTarget: rules.starTarget(rules.regularMaxStars, questionCount),
+      };
     },
     /** 排行榜分数 */
     leaderboardScore(stats = {}) {
@@ -449,6 +591,15 @@
     },
 
     /* ── 掌握度 ───────────────────────────────────────────────────────── */
+    nextMasteryEntry(previous, correct, totalTime) {
+      return {
+        seen: (previous?.seen ?? 0) + 1,
+        correct: (previous?.correct ?? 0) + Number(correct),
+        wrong: (previous?.wrong ?? 0) + Number(!correct),
+        mastery: rules.nextMastery(previous?.mastery, correct, totalTime),
+        avgTime: rules.nextAvgTime(previous?.avgTime ?? 0, totalTime),
+      };
+    },
     /** 一次作答后的新掌握度（correct=false 时 totalTime 传本题时限即可） */
     nextMastery(current, correct, totalTime) {
       const { initial, min, max, gain, fastThresholdMs, slowThresholdMs, wrongLoss } = config.mastery;
