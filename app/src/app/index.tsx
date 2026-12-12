@@ -184,7 +184,7 @@ export default function MapScreen() {
         ))}
       </View>
       <Text style={{ fontSize: 14, fontWeight: '800', color: '#ffedc5' }}>
-        {CHAPTERS[cur - 1].name} · {chapterCleared} / {R.levelsPerChapter} 关
+        {CHAPTERS[cur - 1].name} · {chapterCleared} / {R.levelsPerChapter} 幕
       </Text>
       <Text style={{ fontSize: 12, color: '#c8ddd5' }}>{CHAPTERS[cur - 1].poem}</Text>
     </View>
@@ -204,7 +204,7 @@ export default function MapScreen() {
         乘法竞速赛
       </Text>
       <View style={styles.subBadge}>
-        <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2, color: '#ffe6be' }}>藏宝群岛</Text>
+        <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2, color: '#ffe6be' }}>第一章 · 藏宝群岛</Text>
       </View>
     </View>
   )
@@ -221,7 +221,7 @@ export default function MapScreen() {
       <Pressable
         onPress={() => startLevel(cur, curLevel)}
         accessibilityRole="button"
-        accessibilityLabel={`${pieces ? '继续探险' : '开始探险'}，${CHAPTERS[cur - 1].name}第 ${curLevel} 关`}
+        accessibilityLabel={`${pieces ? '继续探险' : '开始探险'}，${CHAPTERS[cur - 1].name}第 ${curLevel} 幕`}
         style={({ pressed }) => [
           styles.expedition,
           wideLandscape && { maxWidth: '100%', minHeight: 76 },
@@ -232,7 +232,7 @@ export default function MapScreen() {
         <View>
           <Text style={[styles.expTitle, { fontFamily: FONT_DISPLAY }]}>{pieces ? '继续探险' : '开始探险'}</Text>
           <Text style={styles.expSub}>
-            {CHAPTERS[cur - 1].name} · 第 {curLevel} 关
+            {CHAPTERS[cur - 1].name} · 第 {curLevel} 幕
           </Text>
         </View>
         <Icon name="arrow" size={24} color="#392e23" />

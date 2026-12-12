@@ -1,6 +1,6 @@
 /**
- * 选关层 —— 对应 Web 版 UI.showLevels()。
- * 章节头图 + 六关列表，已通关显示星级，当前关高亮，未解锁禁用。
+ * 选幕层 —— 对应 Web 版 UI.showLevels()。
+ * 节头图 + 六幕列表，已通关显示星级，当前幕高亮，未解锁禁用。
  */
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
@@ -27,20 +27,20 @@ export function LevelSheet({
   const cleared = Save.chapterCleared(chapterId)
 
   return (
-    <Sheet visible={visible} onClose={onClose} labelledBy={`${chapter.name}选关`}>
+    <Sheet visible={visible} onClose={onClose} labelledBy={`${chapter.name}选幕`}>
       <View style={styles.head}>
         <Image source={chapterImage(chapterId)} resizeMode="cover" style={styles.headArt} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.headTitle, { color: colors.text, fontFamily: FONT_DISPLAY }]}>{chapter.name}</Text>
           <Text style={{ fontSize: 12, color: colors.muted, marginTop: 3 }}>{chapter.poem}</Text>
           <Text style={{ fontSize: 11, fontWeight: '700', color: colors.teal, marginTop: 4 }}>
-            {cleared} / {R.levelsPerChapter} 关 · {Save.chapterStars(chapterId)} 星
+            {cleared} / {R.levelsPerChapter} 幕 · {Save.chapterStars(chapterId)} 星
           </Text>
         </View>
         <Pressable
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="关闭选关"
+          accessibilityLabel="关闭选幕"
           style={styles.closeBtn}
           hitSlop={8}
         >
@@ -60,7 +60,7 @@ export function LevelSheet({
               disabled={!unlocked}
               onPress={() => onStart(lv.id)}
               accessibilityRole="button"
-              accessibilityLabel={`第 ${lv.id} 关，${lv.n} 题，每题 ${lv.qTime.toFixed(1)} 秒${unlocked ? (stars ? `，已获 ${stars} 星` : '，当前关卡') : '，未解锁'}`}
+              accessibilityLabel={`第 ${lv.id} 幕，${lv.n} 题，每题 ${lv.qTime.toFixed(1)} 秒${unlocked ? (stars ? `，已获 ${stars} 星` : '，当前幕') : '，未解锁'}`}
               accessibilityState={{ disabled: !unlocked }}
               style={({ pressed }) => [
                 styles.levelRow,
@@ -101,7 +101,7 @@ export function LevelSheet({
                     color: isCurrent ? colors.accentInk : colors.text,
                   }}
                 >
-                  第 {lv.id} 关
+                  第 {lv.id} 幕
                 </Text>
                 <Text
                   style={{

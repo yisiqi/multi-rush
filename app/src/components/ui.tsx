@@ -151,7 +151,7 @@ export function Inventory({ coins, pieces, stars }: { coins: number; pieces: num
   )
 }
 
-/* ── 拼图：按配置的列数 × 行数从章节插画原位裁切 ─────────────── */
+/* ── 拼图：按配置的列数 × 行数从节插画原位裁切 ─────────────── */
 /** 拼图格子尺寸：列数 / 行数 / 整块宽高比都来自配置 */
 export const PUZZLE_GAP = 3
 export function puzzleCellSize(width: number) {

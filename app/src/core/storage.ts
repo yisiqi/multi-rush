@@ -67,7 +67,7 @@ export const Save = {
     // 没有挂载 profiles（极端情况）：直接丢弃，不让游戏崩
   },
 
-  /* ── 关卡成绩 ── */
+  /* ── 幕成绩 ── */
   levelResult(ch: number, lv: number): LevelResult | null {
     return this.data.chapters[String(ch)]?.[String(lv)] ?? null
   },
@@ -134,11 +134,11 @@ export const Save = {
   },
 
   levelUnlocked(ch: number, lv: number): boolean {
-    // 与 Web 版一致：解锁条件看「上一关」，不是本关
+    // 与 Web 版一致：解锁条件看「上一幕」，不是本幕
     return R.isLevelUnlocked(lv, this.levelResult(ch, lv - 1)?.stars ?? 0)
   },
 
-  /** 当前正在推进的章节 */
+  /** 当前正在推进的节 */
   currentChapter(): number {
     const levelsPerChapter = R.levelsPerChapter
     for (const c of CHAPTERS) {
@@ -147,7 +147,7 @@ export const Save = {
     return R.chapterCount
   },
 
-  /** 该章当前该打的关 */
+  /** 该节当前该打的幕 */
   currentLevel(ch: number): number {
     const levelsPerChapter = R.levelsPerChapter
     for (let lv = 1; lv <= levelsPerChapter; lv++) {
@@ -188,7 +188,7 @@ export const Save = {
   },
 }
 
-/** 章节插画：RN 里用预渲染的 PNG（SVG 太复杂，直接渲会卡） */
+/** 节插画：RN 里用预渲染的 PNG（SVG 太复杂，直接渲会卡） */
 export const chapterImage = (ch: number) => {
   const slug = CHAPTERS[ch - 1]?.slug ?? '01-compass'
   return IMAGE_MAP[slug]

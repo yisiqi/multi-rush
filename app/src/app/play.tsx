@@ -677,14 +677,14 @@ export default function PlayScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="离开本关"
+              accessibilityLabel="离开本幕"
               onPress={openLeave}
               style={({ pressed }) => [styles.backBtn, pressed && { transform: [{ translateY: 2 }] }]}
             >
               <Icon name="back" size={20} color="#ffedc5" />
             </Pressable>
             <Text style={{ fontSize: 14, fontWeight: '600', color: '#ffedc5' }}>
-              {chapter.name} / <Text style={{ fontWeight: '800' }}>第 {lvId} 关</Text>
+              {chapter.name} / <Text style={{ fontWeight: '800' }}>第 {lvId} 幕</Text>
             </Text>
           </View>
         </View>
@@ -885,13 +885,13 @@ export default function PlayScreen() {
             <Pressable
               onPress={leaveForMap}
               accessibilityRole="button"
-              accessibilityLabel="返回章节"
+              accessibilityLabel="返回地图"
               style={({ pressed }) => [
                 styles.dialogBtn,
                 { backgroundColor: colors.accent, transform: [{ translateY: pressed ? 1 : 0 }] },
               ]}
             >
-              <Text style={{ fontSize: 15, fontWeight: '800', color: colors.accentInk }}>返回章节</Text>
+              <Text style={{ fontSize: 15, fontWeight: '800', color: colors.accentInk }}>返回地图</Text>
             </Pressable>
           </View>
         }
@@ -913,7 +913,7 @@ export default function PlayScreen() {
             <Pressable
               onPress={leaveForMap}
               accessibilityRole="button"
-              accessibilityLabel="离开本关"
+              accessibilityLabel="离开本幕"
               style={({ pressed }) => [
                 styles.dialogBtn,
                 {
@@ -924,7 +924,7 @@ export default function PlayScreen() {
                 },
               ]}
             >
-              <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }}>离开本关</Text>
+              <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }}>离开本幕</Text>
             </Pressable>
             <Pressable
               onPress={() => {

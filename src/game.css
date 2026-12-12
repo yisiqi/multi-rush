@@ -12,7 +12,7 @@
   z-index: 6;
 }
 
-/* 世界地图节点：已通关章节（可点击、不是"当前章"） */
+/* 世界地图节点：已通关的节（可点击、不是"当前节"） */
 .map-node.cleared .medallion {
   border-color: #ffe6aa;
 }
@@ -47,7 +47,7 @@
   will-change: transform, opacity;
 }
 
-/* 关卡通关时的章节描边强调 */
+/* 幕通关时的节描边强调 */
 .album-card.unlock-flash {
   animation: unlockReveal 650ms var(--ease-out) both;
 }

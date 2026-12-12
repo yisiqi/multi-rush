@@ -1,5 +1,5 @@
 /**
- * 藏宝地图 —— 六章航标按设计稿 620×730 归一化定位。
+ * 藏宝地图 —— 六节航标按设计稿 620×730 归一化定位。
  * 底图与航标放在同一个等比容器里，任何视口缩放下都不会错位。
  */
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -75,7 +75,7 @@ export function MapBoard({
         const chapterStars = Save.chapterStars(c.id)
         const pos = NODE_POS[i]
         const size = isCurrent ? currentMedallion : medallion
-        const label = isCurrent ? `${cleared} / ${R.levelsPerChapter} 关` : `${chapterStars} ★`
+        const label = isCurrent ? `${cleared} / ${R.levelsPerChapter} 幕` : `${chapterStars} ★`
 
         return (
           <Pressable
@@ -83,7 +83,7 @@ export function MapBoard({
             onPress={() => onPickChapter(c.id)}
             disabled={!unlocked}
             accessibilityRole="button"
-            accessibilityLabel={`${c.name}，${isCurrent ? `${cleared} / ${R.levelsPerChapter} 关` : unlocked ? '已通关' : '未解锁'}`}
+            accessibilityLabel={`${c.name}，${isCurrent ? `${cleared} / ${R.levelsPerChapter} 幕` : unlocked ? '已通关' : '未解锁'}`}
             accessibilityState={{ disabled: !unlocked }}
             style={{
               position: 'absolute',

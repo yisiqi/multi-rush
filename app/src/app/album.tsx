@@ -78,7 +78,7 @@ export default function AlbumScreen() {
               拼图收集册
             </Text>
             <Text style={{ fontSize: 13, color: '#c8ddd5', marginTop: 4 }}>
-              每个关卡首次通过，点亮一块藏宝拼图。
+              每一幕首次通过，点亮一块拼图；集齐 {R.piecesPerChapter} 块拼成这一节的藏宝图。
             </Text>
             <View style={{ marginTop: 10, alignSelf: 'flex-start' }}>
               <Inventory coins={Save.data.coins} pieces={Save.totalPieces()} stars={Save.totalStars()} />

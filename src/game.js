@@ -57,7 +57,7 @@
       try { localStorage.setItem(this.KEY, JSON.stringify(this.data)); } catch { /* 无痕模式 */ }
     },
 
-    /* ---------- 关卡 ---------- */
+    /* ---------- 幕 ---------- */
     levelResult(ch, lv) { return this.data.chapters[ch]?.[lv] || null; },
     setLevelResult(ch, lv, r) {
       (this.data.chapters[ch] ||= {})[lv] = r;
@@ -88,7 +88,7 @@
       return R.isLevelUnlocked(lv, this.levelResult(ch, lv - 1)?.stars);
     },
 
-    /* 当前正在推进的章节 / 关卡 */
+    /* 当前正在推进的节 / 幕 */
     currentChapter() {
       for (const c of G.board.chapters) {
         if (this.chapterUnlocked(c.id) && this.chapterCleared(c.id) < R.levelsPerChapter) return c.id;
@@ -703,7 +703,7 @@
     crumb(label, action = '') {
       return `<div class="breadcrumb">
         <button class="icon-button" ${action ? `data-action="${action}"` : 'data-screen="home"'}
-          aria-label="${action ? '离开本关' : '返回首页'}">${this.icon('back')}</button>
+          aria-label="${action ? '离开本幕' : '返回首页'}">${this.icon('back')}</button>
         <div class="breadcrumb-label">${label}</div>
       </div>`;
     },
@@ -745,12 +745,12 @@
             (unlocked ? '' : `<i class="seal">${this.icon('lock')}</i>`);
 
         const label = isCurrent
-          ? `<b>${c.name}</b><small>${cleared} / ${R.levelsPerChapter} 关</small>`
+          ? `<b>${c.name}</b><small>${cleared} / ${R.levelsPerChapter} 幕</small>`
           : unlocked
             ? `<b>${c.name}</b><small class="stars-mini">${'★'.repeat(Math.max(1, Math.round(stars / R.maxStars)))}</small>`
             : `<b>${c.name}</b>`;
 
-        const aria = `${c.name}，${isCurrent ? cleared + ' / ' + R.levelsPerChapter + ' 关' : unlocked ? '已通关' : '未解锁'}`;
+        const aria = `${c.name}，${isCurrent ? cleared + ' / ' + R.levelsPerChapter + ' 幕' : unlocked ? '已通关' : '未解锁'}`;
         return `<button class="${cls}" ${unlocked ? `data-action="levels" data-chapter="${c.id}"` : 'disabled'}
           aria-label="${aria}"><span class="medallion">${medal}</span>${label}</button>`;
       }).join('');
@@ -761,12 +761,12 @@
         <div class="game-title">
           <p>ＭＵＬＴＩＲＵＳＨ</p>
           <h1>乘法竞速赛</h1>
-          <span>藏宝群岛</span>
+          <span>第一章 · 藏宝群岛</span>
         </div>
         <div class="waypoints">${nodes}</div>
         <div class="expedition">
           <button class="button primary expedition-button" data-action="continue">
-            <span>${Save.totalPieces() ? '继续探险' : '开始探险'}<small>${ch.name} · 第 ${curLevel} 关</small></span>
+            <span>${Save.totalPieces() ? '继续探险' : '开始探险'}<small>${ch.name} · 第 ${curLevel} 幕</small></span>
             ${this.icon('arrow')}
           </button>
           <nav class="game-dock" aria-label="探险记录">
@@ -797,7 +797,7 @@
         }).join('');
 
       return `<section class="game" aria-label="答题">
-        ${this.crumb(`${ch.name} <span aria-hidden="true">/</span> <b>第 ${g.lv} 关</b>`, 'leave')}
+        ${this.crumb(`${ch.name} <span aria-hidden="true">/</span> <b>第 ${g.lv} 幕</b>`, 'leave')}
         <div class="play-panel panel" data-locked="true">
           <div class="play-head">
             <div class="question-index">
@@ -838,7 +838,7 @@
 
       const title = success ? '闯关成功！' : missed ? '时间到了' : '再试一次';
       const subtitle = success
-        ? '这一关全答对了。'
+        ? '这一幕全答对了。'
         : missed
           ? '这题还没确认，看看答案再试一次。'
           : '离通关又近了一步，看看这道题。';
@@ -875,12 +875,12 @@
              <p>${missed ? '你的作答：未提交' : `你输入了 ${r.entry}`}</p>
            </div>`;
 
-      const nextLabel = success && Game.lv === R.levelsPerChapter ? '返回章节' : success ? '下一关' : '再来一次';
+      const nextLabel = success && Game.lv === R.levelsPerChapter ? '返回地图' : success ? '下一幕' : '再来一次';
       const nextAction = success && Game.lv === R.levelsPerChapter ? 'data-screen="home"' :
         `data-action="${success ? 'next' : 'retry'}"`;
 
       return `<section class="game">
-        ${this.crumb(`${ch.name} <span aria-hidden="true">/</span> <b>第 ${Game.lv} 关</b>`)}
+        ${this.crumb(`${ch.name} <span aria-hidden="true">/</span> <b>第 ${Game.lv} 幕</b>`)}
         <div class="result-panel panel" data-outcome="${success ? 'success' : 'retry'}">
           <div class="result-copy">
             ${success
@@ -890,7 +890,7 @@
             <p class="message">${subtitle}</p>
             <div class="stat-grid">${stats}</div>
             <div class="result-buttons">
-              <button class="button secondary" ${success ? 'data-action="retry">再玩本关' : 'data-screen="home">返回章节'}</button>
+              <button class="button secondary" ${success ? 'data-action="retry">再玩本幕' : 'data-screen="home">返回地图'}</button>
               <button class="button primary" ${nextAction}>${nextLabel}${this.icon('arrow')}</button>
             </div>
           </div>
@@ -912,7 +912,7 @@
       return `<section class="album-page">
         ${this.crumb('<b>探险记录</b>')}
         <div class="album-heading">
-          <div><h1>拼图收集册</h1><p>每个关卡首次通过，点亮一块藏宝拼图。</p></div>
+          <div><h1>拼图收集册</h1><p>每一幕首次通过，点亮一块拼图；集齐 ${R.piecesPerChapter} 块拼成这一节的藏宝图。</p></div>
           ${this.inventory()}
         </div>
         <div class="album-grid">${cards}</div>
@@ -1075,7 +1075,7 @@
       notify('🏆 藏宝图已集齐');
     },
 
-    /* ---------------------------------------------------------- 关卡选择层 */
+    /* ---------------------------------------------------------- 选幕层 */
     showLevels(chId) {
       const ch = CHAPTERS[chId - 1];
       const rows = Difficulty.LEVELS.map((lv) => {
@@ -1091,7 +1091,7 @@
         return `<button class="level" ${isCurrent ? 'aria-current="step" ' : ''}
           ${unlocked ? `data-level="${lv.id}" data-chapter="${chId}"` : 'disabled'}>
           <span class="index">${lv.id}</span>
-          <span><b>第 ${lv.id} 关</b><small>${lv.n} 题 · 每题 ${lv.qTime.toFixed(1)} 秒</small></span>
+          <span><b>第 ${lv.id} 幕</b><small>${lv.n} 题 · 每题 ${lv.qTime.toFixed(1)} 秒</small></span>
           <span class="marks ${stars ? 'stars' : ''}">${marks}</span>
         </button>`;
       }).join('');
@@ -1113,7 +1113,7 @@
       <p class="dialog-copy">这次作答不会计入成绩，之前得到的奖励会保留。</p>
       <div class="dialog-actions">
         <button class="button secondary" data-action="close">继续答题</button>
-        <button class="button primary" data-action="leave-home">返回章节</button>
+        <button class="button primary" data-action="leave-home">返回地图</button>
       </div>`);
     },
   };

@@ -54,7 +54,7 @@ export interface ProfileStats {
   stars: number
   pieces: number
   coins: number
-  /** 已通关关卡数（0 ~ 章节数 × 每章关卡数） */
+  /** 已通关幕数（0 ~ 节数 × 每节幕数） */
   cleared: number
   score: number
 }

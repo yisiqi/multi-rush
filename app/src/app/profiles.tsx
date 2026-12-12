@@ -312,7 +312,7 @@ export default function ProfilesScreen() {
                   <View style={styles.statsRow}>
                     <Text style={{ fontSize: 12, fontWeight: '800', color: colors.gold }}>★ {stats.stars}</Text>
                     <Text style={{ fontSize: 11, color: colors.muted }}>
-                      {stats.cleared} / {R.totalLevels} 关
+                      {stats.cleared} / {R.totalLevels} 幕
                     </Text>
                   </View>
                   <View style={[styles.progressTrack, { backgroundColor: colors.gameKeyShadow }]}>

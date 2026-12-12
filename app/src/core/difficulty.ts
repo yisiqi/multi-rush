@@ -69,20 +69,20 @@ export function weightOf(a: number, b: number, m?: Mastery): number {
 }
 
 export interface GenerateOptions {
-  /** 0 = 平缓（所有关用同一分布），1 = 陡峭 */
+  /** 0 = 平缓（所有幕用同一分布），1 = 陡峭 */
   curve?: number
   /** 只练某几列 */
   focus?: number[] | null
 }
 
-/** 生成一关的题目 */
+/** 生成一幕的题目 */
 export function generateQuestions(
   level: LevelConfig,
   mastery: Record<string, Mastery> = {},
   opt: GenerateOptions = {},
 ): Question[] {
   const { curve = G.defaults.settings.curve, focus = null } = opt
-  // 难度曲线插值：curve=0 时向配置里的「平缓基准关」看齐
+  // 难度曲线插值：curve=0 时向配置里的「平缓基准幕」看齐
   const dist = R.curveDist(level, curve)
   const counts = allocCounts(level.n, dist)
 

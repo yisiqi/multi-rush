@@ -83,7 +83,7 @@ export interface HistoryEntry {
 
 export interface SaveData {
   version: number
-  /** chapters[章][关] = LevelResult */
+  /** chapters[节][幕] = LevelResult */
   chapters: Record<string, Record<string, LevelResult>>
   mastery: Record<string, Mastery>
   coins: number

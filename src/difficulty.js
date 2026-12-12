@@ -3,7 +3,7 @@
  *
  *  核心思想：九九表 45 个知识点难度差异极大（1×7 与 8×9 差 20 倍以上），
  *  均匀出题会浪费练习机会、也会挫败孩子。所以用「五档难度 + 个人掌握度 + 数值微调」
- *  三因子加权，再做「分层抽样」保证每关难度分布可控。
+ *  三因子加权，再做「分层抽样」保证每幕难度分布可控。
  *
  *  数值与公式统一来自 config/gameplay.js（window.Gameplay.config / .rules），
  *  Web 版与原生版共享同一份；本文件只保留出题算法本身。
@@ -46,14 +46,14 @@
   });
 
   /* ------------------------------------------------------------------
-   *  关卡配置（每章 6 关，来自 config.levels）
+   *  幕配置（每节 6 幕，来自 config.levels）
    *
    *  qTime = 每道题的独立时限（秒）。倒计时归零 → 该题判「未回答」。
    *  dist  = 各难度档位的占比，题数由 n 分配。
    * ------------------------------------------------------------------ */
   const LEVELS = G.levels;
 
-  /* 章节主题（来自 config.board.chapters） */
+  /* 节主题（来自 config.board.chapters） */
   const CHAPTERS = G.board.chapters;
 
   /* ================================================================ 工具 */
@@ -120,7 +120,7 @@
     },
 
     /**
-     * 生成一关的题目
+     * 生成一幕的题目
      * @param {object} level   LEVELS 中的一项
      * @param {object} mastery 掌握度表 { "7x8": {mastery:0.3,...} }
      * @param {object} [opt]   { curve: 0~1 难度曲线, focus: [6,7,8] 专项 }
@@ -128,7 +128,7 @@
     generate(level, mastery = {}, opt = {}) {
       const { curve = G.defaults.settings.curve, focus = null } = opt;
 
-      // 难度曲线：curve=0 时所有关都按 flatLevelIndex 那关的分布（平缓）
+      // 难度曲线：curve=0 时所有幕都按 flatLevelIndex 那一幕的分布（平缓）
       const dist = R.curveDist(level, curve);
 
       const counts = allocCounts(level.n, dist);
@@ -212,7 +212,7 @@
     /** 星级判定：基于全部题目剩余时间总和 / 总时限（委托 rules） */
     stars(remainRatio) { return R.starsFor(remainRatio); },
 
-    /** 整关总时限（秒） */
+    /** 整幕总时限（秒） */
     totalTime(level) { return R.totalLimitMs(level) / 1000; },
   };
 

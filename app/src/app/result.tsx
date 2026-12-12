@@ -189,7 +189,7 @@ export default function ResultScreen() {
       </Text>
       <Text style={{ fontSize: 13, color: colors.muted, marginTop: 4 }}>
         {success
-          ? '这一关全答对了。'
+          ? '这一幕全答对了。'
           : result.byTimeout
             ? '这题还没确认，看看答案再试一次。'
             : '离通关又近了一步，看看这道题。'}
@@ -225,13 +225,13 @@ export default function ResultScreen() {
         {success ? (
           <>
             <Button
-              label="再玩本关"
+              label="再玩本幕"
               variant="secondary"
               style={{ flex: 1, minHeight: roomy ? 64 : 48 }}
               onPress={retry}
             />
             <Button
-              label={lvId < R.levelsPerChapter ? '下一关' : '返回章节'}
+              label={lvId < R.levelsPerChapter ? '下一幕' : '返回地图'}
               icon="arrow"
               style={{ flex: 1.2, minHeight: roomy ? 64 : 48 }}
               onPress={next}
@@ -240,7 +240,7 @@ export default function ResultScreen() {
         ) : (
           <>
             <Button
-              label="返回章节"
+              label="返回地图"
               variant="secondary"
               style={{ flex: 1, minHeight: roomy ? 64 : 48 }}
               onPress={goHome}
@@ -400,7 +400,7 @@ export default function ResultScreen() {
         </Panel>
 
         <Text style={{ marginTop: 14, fontSize: 11, color: '#8fb3b3' }}>
-          {CHAPTERS[chId - 1]?.name} · 第 {lvId} 关
+          {CHAPTERS[chId - 1]?.name} · 第 {lvId} 幕
         </Text>
       </ScrollView>
 
