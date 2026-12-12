@@ -1,6 +1,6 @@
 /* ============================================================================
  *  AUDIO — 音效引擎
- *  素材来源：Tower Bloxx Deluxe 3D（原始 13.wav … 42.wav，已转 96kbps 单声道 MP3）
+ *  答题音效与原生版共用原创音阶。原有编号 MP3 来自 Tower Bloxx Deluxe 3D。
  *
  *  为什么用 HTMLAudioElement 而不是 Web Audio：
  *    本作要能 file:// 双击直接打开，fetch + decodeAudioData 会被 CORS 拦，
@@ -12,7 +12,12 @@
   const BASE = 'assets/audio/sfx/';
   const MUSIC_BASE = 'assets/audio/music/';
 
-  const RHYTHM = ['normal', 'good', 'combo', 'perfect', 'miss', 'break', 'wrong', 'crown'];
+  const RHYTHM = [
+    'normal', 'good', 'great', 'perfect', 'miss', 'break', 'wrong', 'crown',
+    'combo', 'combo2', 'combo3', 'combo4', 'combo5',
+    'blaze', 'blaze2', 'blaze3', 'blaze4', 'blaze5',
+  ];
+  const activeHits = new Set();
 
   const SFX = {
     ID: {
@@ -43,7 +48,7 @@
 
     /* ---------------------------------------------------------- 预加载 */
     preload(ids) {
-      const list = ids || Object.values(this.ID).flat().concat(RHYTHM);
+      const list = ids || [15, 16, 25, 28, 29, 41, ...RHYTHM];
       const uniq = [...new Set(list)];
       for (const id of uniq) {
         if (this._cache.has(id)) continue;
@@ -73,6 +78,7 @@
         this._lastPlay.set(id, now);
       }
 
+      if (!this._cache.has(id)) this.preload([id]);
       const base = this._cache.get(id);
       if (!base) return;
 
@@ -92,15 +98,17 @@
       this.play(ladder[idx], { vol: 0.60 + Math.min(combo, 8) * 0.04, throttle: 90 });
     },
 
-    playRhythm(grade, state) {
-      if (grade === 'perfect' || grade === 'great') {
-        this.play('combo', { vol: 0.68, rate: 2 ** (Math.min(state.combo - 1, 7) / 12) });
-        if (grade === 'perfect') {
-          this.play('perfect', { vol: state.perfectCombo >= 2 ? 0.7 : 0.42, rate: 1 + Math.min(state.perfectCombo - 1, 5) * 0.045 });
-        }
-      } else {
-        this.play(grade, { vol: state.brokeCombo ? 0.38 : 0.6 });
-        if (state.brokeCombo) this.play('break', { vol: 0.62 });
+    stopHit() {
+      for (const id of activeHits) this._cache.get(id)?.pause();
+      activeHits.clear();
+    },
+
+    playRhythm(hit) {
+      this.stopHit();
+      if (!this.enabled) return;
+      for (const { id, vol } of hit.sounds) {
+        activeHits.add(id);
+        this.play(id, { vol });
       }
     },
 
@@ -136,6 +144,7 @@
       this.enabled = !!v;
       if (!v) {
         this.stopMusic();
+        activeHits.clear();
         for (const audio of this._cache.values()) audio.pause();
       }
     },

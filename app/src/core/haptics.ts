@@ -7,6 +7,7 @@
 import * as Haptics from 'expo-haptics'
 import { Platform } from 'react-native'
 
+import type { HitKind } from '../../../config/gameplay'
 import { Save } from './storage'
 
 function active() {
@@ -24,8 +25,13 @@ export const Hapt = {
   confirm() {
     run(() => Haptics.selectionAsync())
   },
-  correct() {
-    run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success))
+  hit(kind: HitKind) {
+    switch (kind) {
+      case 'great': return run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light))
+      case 'combo': return run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium))
+      case 'perfect': return run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success))
+      case 'blaze': return run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy))
+    }
   },
   wrong() {
     run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error))

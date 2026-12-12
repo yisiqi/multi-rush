@@ -187,27 +187,45 @@
   };
 
   /* ══════════════════════════════════════════════════════════════════
-   *  音效（素材来自 Tower Bloxx，语义见 docs/激励系统研究.md）
+   *  命中音效与动画
    * ══════════════════════════════════════════════════════════════════ */
   const Juice = {
     tap() { SFX.play(SFX.ID.KEY, { vol: 0.20, throttle: 28 }); },
     btn() { SFX.play(SFX.ID.TAP, { vol: 0.32, throttle: 60 }); },
 
-    correct(grade, rhythm) {
-      SFX.playRhythm(grade, rhythm);
+    correct(hit) {
+      SFX.playRhythm(hit);
       const answer = $('.answer');
-      if (reduced() || !answer) return;
-      if (grade === 'great') this.sparkle(answer, 7);
-      if (grade === 'perfect') {
-        const chain = rhythm.perfectCombo >= 2;
-        const { x, y } = FX.toLocal(answer);
-        FX.ring(x, y, { r0: 24, r1: chain ? 82 : 62, life: 0.31, color: '#ffc561', width: chain ? 4 : 2 });
-        if (chain) FX.beam(x, y, { r0: 18, r1: 57, len: 14, life: 0.27, color: '#ffd58d' });
-        this.sparkle(answer, chain ? 22 : 10);
+      if (reduced() || !answer || !hit.sparks) return;
+      const { x, y } = FX.toLocal(answer);
+      const gold = hit.kind === 'perfect' || hit.kind === 'blaze';
+      const chain = hit.kind === 'combo' || hit.kind === 'blaze';
+      if (hit.kind !== 'good') {
+        FX.ring(x, y, { r0: 28, r1: chain ? 94 : 73, life: 0.42, color: hit.accent, width: chain ? 5 : 3 });
+      }
+      if (chain) {
+        FX.beam(x, y, { r0: 37, r1: 78, len: 22, life: 0.36, color: hit.accent });
+      }
+      // 两束侧向星芒，给算式和输入留出中间区域。
+      for (const side of [-1, 1]) {
+        const angle = side === 1 ? 0 : Math.PI;
+        FX.burst(x + side * 48, y, {
+          count: hit.sparks / 2, spread: [angle - 0.86, angle + 0.86],
+          colors: [hit.accent, gold ? '#ff7735' : '#129fbb'],
+          speed: [85, chain ? 290 : 195], gravity: 145, size: [2.8, gold ? 7 : 4],
+          life: [0.44, 0.71], shape: gold ? 'star' : 'spark', glow: true,
+        });
+      }
+      if (hit.kind === 'blaze') {
+        setTimeout(() => {
+          if (!answer.isConnected || reduced()) return;
+          FX.ring(x, y, { r0: 31, r1: 108, life: 0.45, color: '#ff7133', width: 3 });
+        }, 160);
       }
     },
 
     wrong(timeout = false) {
+      SFX.stopHit();
       SFX.play('wrong', { vol: timeout ? 0.52 : 0.75, rate: timeout ? 0.9 : 1 });
     },
 
@@ -310,6 +328,7 @@
       this.tLastKey = Game.elapsed();
       this.tFirstKey ??= this.tLastKey;
       this.buffer += d;
+      UI.clearHit();
 
       UI.updateAnswer();
       UI.pressKey(d);
@@ -374,6 +393,8 @@
       });
       this.index = 0;
       this.stopTimer();
+      UI.clearHit();
+      SFX.stopHit();
       this.rhythm = R.startRhythm();
       this.attempts = [];
       this.result = null;
@@ -482,14 +503,18 @@
       UI.updateRhythm();
 
       if (grade) {
+        const hit = R.hitFeedback(grade, this.rhythm);
+        Juice.correct(hit);
         UI.setAnswerState('correct', q.answer, grade);
+        UI.showHit(hit);
         UI.markDot(this.index);
-        Juice.correct(grade, this.rhythm);
+        const delay = reduced() ? G.timing.feedback.reduced.correctNextMs : G.timing.feedback.correctNextMs;
+        const lastQuestion = this.index + 1 >= this.questions.length;
 
         clearTimeout(this.pending);
         this.pending = setTimeout(
           () => this.next(),
-          reduced() ? G.timing.feedback.reduced.correctNextMs : G.timing.feedback.correctNextMs,
+          lastQuestion ? Math.max(delay, hit.duration) : delay,
         );
       } else {
         UI.setAnswerState('wrong', q.answer);
@@ -887,6 +912,10 @@
 
     /* ---------------------------------------------------------- 路由 */
     show(route, { focus = true } = {}) {
+      if (this.route === 'play' && route !== 'play') {
+        this.clearHit();
+        SFX.stopHit();
+      }
       this.route = route;
       document.body.dataset.screen = route;
       const render = { home: () => this.home(), play: () => this.play(), result: () => this.result(), album: () => this.album() };
@@ -894,6 +923,7 @@
       if (route === 'play') {
         this.updateAnswer();
         this.updateRhythm(false);
+        if (this.hit) this.renderHit();
       }
       if (focus) {
         window.scrollTo(0, 0);
@@ -939,6 +969,41 @@
       if (ok) ok.disabled = Input.locked || !Input.buffer;
     },
 
+    hit: null,
+    hitTimer: 0,
+
+    showHit(effect) {
+      clearTimeout(this.hitTimer);
+      this.hit = { effect, start: performance.now() };
+      this.renderHit();
+      this.hitTimer = setTimeout(() => this.clearHit(), effect.duration);
+    },
+
+    renderHit() {
+      // 切题会重建答题面板。用负延迟接续上一题动画，避免重新弹出。
+      const { effect, start } = this.hit;
+      const panel = $('.problem');
+      const line = $('.feedback-line');
+      panel.dataset.hit = effect.kind;
+      panel.style.setProperty('--hit-bg', effect.background);
+      panel.style.setProperty('--hit-ink', effect.ink);
+      panel.style.setProperty('--hit-accent', effect.accent);
+      panel.style.setProperty('--hit-duration', effect.duration + 'ms');
+      panel.style.setProperty('--hit-offset', (start - performance.now()) + 'ms');
+      line.innerHTML = `<span class="hit-badge">${this.icon(effect.icon)}${effect.title}
+        <span class="hit-coins">${this.icon('coin')}+${effect.hitCoins}</span></span>`;
+    },
+
+    clearHit() {
+      if (!this.hit) return;
+      clearTimeout(this.hitTimer);
+      this.hit = null;
+      const panel = $('.problem');
+      if (panel) delete panel.dataset.hit;
+      const line = $('.feedback-line');
+      if (line) line.textContent = '输入答案，点确认';
+    },
+
     setAnswerState(state, correctAnswer, grade) {
       const out = $('.answer');
       const line = $('.feedback-line');
@@ -953,11 +1018,7 @@
       }
       if (!line) return;
       line.dataset.state = state;
-      if (grade) {
-        const { hitCoins, brokeCombo } = Game.rhythm;
-        line.dataset.grade = grade;
-        line.textContent = `${G.scoring.grades[grade].label} · +${hitCoins}${brokeCombo ? ' · 连击中断' : ''}`;
-      }
+      if (grade) line.dataset.grade = grade;
       else if (state === 'wrong') line.textContent = `正确答案是 ${correctAnswer}`;
       else if (state === 'timeout') line.textContent = `时间到 · 正确答案是 ${correctAnswer}`;
     },
@@ -1223,6 +1284,7 @@
   /* 切到后台：暂停计时；回来时若在答题且无弹层则继续 */
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      SFX.stopHit();
       if (UI.route === 'play') Game.pause();
     } else if (UI.route === 'play' && !dialogEl.open) {
       Game.resume();

@@ -16,7 +16,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { config as G, rules as R, type Grade, type RhythmState } from '../../../config/gameplay'
+import { config as G, rules as R, type Grade, type HitFeedback, type RhythmState } from '../../../config/gameplay'
 import { chapterOf, Save } from '../core/storage'
 import { generateQuestions } from '../core/difficulty'
 import { SFX } from '../core/audio'
@@ -27,6 +27,7 @@ import { useTheme, type ColorTokens } from '../theme/ThemeProvider'
 import { useReducedMotion } from '../theme/useReducedMotion'
 import { Dots, FONT_DISPLAY, Icon, Keypad, Panel, type KeyValue } from '../components/ui'
 import { Dialog } from '../components/sheet'
+import { HitBadge, HitBurst } from '../components/hit-feedback'
 
 type Phase = 'intro' | 'answering' | 'correct' | 'wrong' | 'timeout'
 
@@ -169,63 +170,6 @@ function gradeColor(grade: Grade, colors: ColorTokens) {
   }
 }
 
-const SPARKS = [
-  [-42, -29], [-15, -41], [18, -45], [43, -24],
-  [48, 17], [21, 38], [-23, 34], [-49, 11],
-]
-
-function PerfectBurst({ intensity, color }: { intensity: number; color: string }) {
-  const [progress] = useState(() => new Animated.Value(0))
-  useEffect(() => {
-    const animation = Animated.timing(progress, {
-      toValue: 1,
-      duration: 315,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: Platform.OS !== 'web',
-      isInteraction: false,
-    })
-    animation.start()
-    return () => animation.stop()
-  }, [progress])
-
-  const opacity = progress.interpolate({ inputRange: [0, 0.23, 1], outputRange: [0.85, 0.75, 0] })
-  const stronger = intensity >= 2
-  return (
-    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, styles.burst]}>
-      <Animated.View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            borderWidth: stronger ? 3 : 2,
-            borderRadius: 16,
-            borderColor: color,
-            opacity,
-            transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, stronger ? 1.85 : 1.48] }) }],
-          },
-        ]}
-      />
-      {stronger ? SPARKS.map(([x, y], i) => (
-        <Animated.View
-          key={i}
-          style={{
-            position: 'absolute',
-            width: i % 2 ? 5 : 7,
-            height: i % 2 ? 5 : 7,
-            borderRadius: 1,
-            backgroundColor: color,
-            opacity,
-            transform: [
-              { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [x * 0.4, x * 1.75] }) },
-              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [y * 0.4, y * 1.55] }) },
-              { rotate: '45deg' },
-            ],
-          }}
-        />
-      )) : null}
-    </View>
-  )
-}
-
 /* ══════════════════════════════════════════════════════════════
  *  答题页
  * ══════════════════════════════════════════════════════════════ */
@@ -252,7 +196,7 @@ export default function PlayScreen() {
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [resumeOpen, setResumeOpen] = useState(false)
   const [rhythm, setRhythm] = useState(R.startRhythm)
-  const [hitGrade, setHitGrade] = useState<Grade | null>(null)
+  const [hit, setHit] = useState<HitFeedback | null>(null)
 
   const attempts = useRef<Attempt[]>([])
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -309,8 +253,15 @@ export default function PlayScreen() {
     SFX.init()
     return () => {
       if (pending.current) clearTimeout(pending.current)
+      SFX.stopHit()
     }
   }, [])
+
+  useEffect(() => {
+    if (!hit) return
+    const timer = setTimeout(() => setHit(null), hit.duration)
+    return () => clearTimeout(timer)
+  }, [hit])
 
   /* ── 每题入场：配置的入场延迟内锁输入，动画结束后才开始计时 ── */
   useEffect(() => {
@@ -338,6 +289,7 @@ export default function PlayScreen() {
       }
       if (!pausedByApp.current && !finished.current) {
         pausedByApp.current = true
+        SFX.stopHit()
         pauseClock()
         setAppPaused(true)
       }
@@ -382,8 +334,8 @@ export default function PlayScreen() {
       ansShake.setValue(0)
       return
     }
-    if (phase === 'correct') {
-      const peak = hitGrade === 'perfect' ? 1.16 : hitGrade === 'great' ? 1.10 : 1.045
+    if (phase === 'correct' && hit) {
+      const peak = 1.04 + hit.sparks * 0.007
       const animation = Animated.sequence(
         [
           [peak, 75],
@@ -414,11 +366,11 @@ export default function PlayScreen() {
       ansScale.setValue(1)
       ansShake.setValue(0)
     }
-  }, [phase, hitGrade, ansScale, ansShake, reduced])
+  }, [phase, hit, ansScale, ansShake, reduced])
 
   useEffect(() => {
     if (rhythm.combo < 2 || reduced) return
-    comboScale.setValue(0.86)
+    comboScale.setValue(1.16)
     Animated.spring(comboScale, {
       toValue: 1,
       friction: 4,
@@ -436,7 +388,6 @@ export default function PlayScreen() {
   const resetForNextQuestion = () => {
     phaseRef.current = 'intro'
     setPhase('intro')
-    setHitGrade(null)
     setEntrySafe('')
     clock.current = { elapsed: 0, startedAt: null }
     firstKeyAt.current = null
@@ -506,7 +457,8 @@ export default function PlayScreen() {
     pauseClock()
     setPhase(phaseRef.current)
     setRhythm(nextRhythm)
-    setHitGrade(grade)
+    const effect = grade && R.hitFeedback(grade, nextRhythm)
+    setHit(effect)
 
     attempts.current.push({
       a: question.a,
@@ -524,22 +476,24 @@ export default function PlayScreen() {
     })
     Save.recordAnswer(question.a, question.b, correct, totalTime)
 
-    if (grade) {
-      SFX.playRhythm(grade, nextRhythm)
-      if (nextRhythm.perfectCombo >= 2) Hapt.reward()
-      else if (G.scoring.grades[grade].keepsCombo) Hapt.correct()
+    if (effect) {
+      SFX.playRhythm(effect)
+      Hapt.hit(effect.kind)
+      const lastQuestion = index + 1 >= questions.length
+      const delay = reduced ? G.timing.feedback.reduced.correctNextMs : G.timing.feedback.correctNextMs
 
       pending.current = setTimeout(
         () => {
-          if (index + 1 >= questions.length) finish(true, nextRhythm)
+          if (lastQuestion) finish(true, nextRhythm)
           else {
             resetForNextQuestion()
             setIndex((i) => i + 1)
           }
         },
-        reduced ? G.timing.feedback.reduced.correctNextMs : G.timing.feedback.correctNextMs,
+        lastQuestion ? Math.max(delay, effect.duration) : delay,
       )
     } else {
+      SFX.stopHit()
       SFX.play(SFX.ID.WRONG, { vol: 0.75 })
       Hapt.wrong()
 
@@ -576,6 +530,8 @@ export default function PlayScreen() {
     })
     Save.recordAnswer(question.a, question.b, false, limitMs)
 
+    setHit(null)
+    SFX.stopHit()
     SFX.play(SFX.ID.WRONG, { vol: 0.52, rate: 0.9 })
     Hapt.wrong()
 
@@ -604,6 +560,7 @@ export default function PlayScreen() {
 
     if (entryRef.current.length >= G.board.answerMaxDigits) return
     const elapsed = limitMs - readRemaining(performance.now())
+    setHit(null)
     firstKeyAt.current ??= elapsed
     lastKeyAt.current = elapsed
     setEntrySafe(entryRef.current + k)
@@ -669,26 +626,17 @@ export default function PlayScreen() {
     else router.replace('/')
   }
 
-  const answerColor =
-    phase === 'correct' && hitGrade
-      ? gradeColor(hitGrade, colors)
-      : phase === 'wrong' || phase === 'timeout'
-        ? colors.warn
-        : colors.teal
-
-  const feedback =
-    phase === 'correct' && hitGrade
-      ? `${G.scoring.grades[hitGrade].label} · +${rhythm.hitCoins}${rhythm.brokeCombo ? ' · 连击中断' : ''}`
-      : phase === 'wrong'
-        ? `正确答案是 ${question.answer}`
-        : phase === 'timeout'
-          ? `时间到 · 正确答案是 ${question.answer}`
-          : '输入答案，点确认'
+  const failed = phase === 'wrong' || phase === 'timeout'
+  const activeHit = phase === 'correct' ? hit : null
+  const answerColor = activeHit?.ink ?? (failed ? colors.warn : colors.teal)
+  const feedback = failed
+    ? `${phase === 'timeout' ? '时间到 · ' : ''}正确答案是 ${question.answer}`
+    : '输入答案，点确认'
 
   const night = name === 'night'
   const perfectChain = rhythm.perfectCombo >= 2
   const comboLabel = `连击 ×${rhythm.combo}${perfectChain ? ` · 极致 ×${rhythm.perfectCombo}` : ''}`
-  const comboColor = perfectChain ? colors.gold : colors.teal
+  const comboColor = perfectChain ? '#fff1ad' : '#daffff'
   const score = rhythm.answerCoins + rhythm.comboCoins
 
   return (
@@ -776,11 +724,12 @@ export default function PlayScreen() {
                   minHeight: roomy ? 300 : compact ? 108 : 190,
                   borderRadius: 15,
                   borderWidth: 1,
-                  borderColor: colors.gameEdge,
+                  borderColor: hit?.accent ?? colors.gameEdge,
                   backgroundColor: colors.gameSurface,
+                  overflow: 'hidden',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  paddingVertical: compact ? 8 : roomy ? 30 : 22,
+                  paddingVertical: compact ? 6 : roomy ? 30 : 13,
                 }}
               >
                 <Animated.View
@@ -834,15 +783,15 @@ export default function PlayScreen() {
                     paddingHorizontal: 18,
                     borderRadius: 13,
                     borderWidth: 2,
-                    borderColor: phase === 'intro' || phase === 'answering' ? colors.gameEdge : answerColor,
-                    backgroundColor: hitGrade === 'perfect' ? colors.gameProblem : phase === 'correct' ? colors.greenSoft : colors.surface,
+                    borderColor: activeHit?.accent ?? (failed ? colors.warn : colors.gameEdge),
+                    backgroundColor: activeHit?.background ?? colors.surface,
                     alignItems: 'center',
                     justifyContent: 'center',
                     transform: [{ translateX: ansShake }, { scale: ansScale }],
                   }}
                 >
-                  {!reduced && phase === 'correct' && hitGrade === 'perfect' ? (
-                    <PerfectBurst intensity={rhythm.perfectCombo} color={colors.accent} />
+                  {!reduced && hit && hit.sparks > 0 ? (
+                    <HitBurst key={rhythm.correct} hit={hit} roomy={roomy} />
                   ) : null}
                   {entry ? (
                     <Text
@@ -860,17 +809,15 @@ export default function PlayScreen() {
                   )}
                 </Animated.View>
 
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={{
-                    marginTop: 10,
-                    fontSize: 13,
-                    fontWeight: phase === 'correct' ? '800' : '600',
-                    color: phase === 'intro' || phase === 'answering' ? colors.muted : answerColor,
-                  }}
-                >
-                  {feedback}
-                </Text>
+                <View style={{ width: '100%', height: roomy ? 56 : compact ? 32 : 42, marginTop: compact ? 5 : 8, alignItems: 'center', justifyContent: 'center' }}>
+                  {hit ? (
+                    <HitBadge key={rhythm.correct} hit={hit} reduced={reduced} compact={compact} roomy={roomy} />
+                  ) : (
+                    <Text accessibilityLiveRegion="polite" style={{ fontSize: 13, fontWeight: '600', color: failed ? answerColor : colors.muted }}>
+                      {feedback}
+                    </Text>
+                  )}
+                </View>
               </View>
             </View>
 
@@ -890,7 +837,7 @@ export default function PlayScreen() {
             {rhythm.combo >= 2 ? (
               <Animated.View
                 accessibilityLabel={comboLabel}
-                style={[styles.combo, { transform: [{ scale: comboScale }] }]}
+                style={[styles.combo, { backgroundColor: perfectChain ? '#a23314' : '#2542a5', transform: [{ scale: comboScale }] }]}
               >
                 <Icon name={perfectChain ? 'star' : 'flame'} size={14} color={comboColor} />
                 <Text style={{ fontSize: 12, fontWeight: '800', color: comboColor }}>{comboLabel}</Text>
@@ -1030,8 +977,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  combo: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4 },
-  burst: { alignItems: 'center', justifyContent: 'center' },
+  combo: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 4, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4 },
   score: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5 },
   tip: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 },
   dialogBtn: {

@@ -144,6 +144,22 @@ export interface MasteryConfig {
 
 export type Grade = 'perfect' | 'great' | 'good' | 'normal' | 'miss'
 
+export type HitKind = Grade | 'combo' | 'blaze'
+export type HitSound = Grade | 'break' | `${'combo' | 'blaze'}${'' | 2 | 3 | 4 | 5}`
+
+export interface HitFeedback {
+  kind: HitKind
+  title: string
+  hitCoins: number
+  background: string
+  ink: string
+  accent: string
+  icon: 'star' | 'flame' | 'check' | 'clock'
+  sparks: number
+  duration: number
+  sounds: { id: HitSound; vol: number }[]
+}
+
 export interface ScoringConfig {
   grades: Record<Grade, { label: string; maxMs: number; coins: number; keepsCombo: boolean }>
   combo: { cap: number; perfectCap: number }
@@ -243,6 +259,7 @@ export interface GameplayRules {
   answerGrade(elapsedMs: number): Grade
   startRhythm(): RhythmState
   rhythmHit(state: RhythmState, grade: Grade | null): RhythmState
+  hitFeedback(grade: Grade, state: RhythmState): HitFeedback
   starTarget(stars: number, questionCount: number): number
   scoreAct(state: RhythmState, questionCount: number, firstClear: boolean): ActScore
   leaderboardScore(stats?: LeaderboardStatsInput): number

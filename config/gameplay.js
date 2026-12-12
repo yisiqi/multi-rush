@@ -354,6 +354,23 @@
     return picked;
   }
 
+  // 命中提示位于答案下方，可跨题显示，独立于输入锁和倒计时。
+  const hitStyles = {
+    miss:    { background: '#704138', ink: '#ffe1be', accent: '#ed8e64', icon: 'clock', sparks: 0, duration: 720 },
+    normal:  { background: '#405763', ink: '#e7f1ef', accent: '#88a4b3', icon: 'check', sparks: 0, duration: 650 },
+    good:    { background: '#206447', ink: '#e9ffe8', accent: '#66c48b', icon: 'check', sparks: 4, duration: 720 },
+    great:   { background: '#00695f', ink: '#ecfffa', accent: '#33e4bb', icon: 'star', sparks: 8, duration: 830 },
+    combo:   { background: '#2542a5', ink: '#f2faff', accent: '#56d9ff', icon: 'flame', sparks: 12, duration: 940 },
+    perfect: { background: '#ffcf54', ink: '#603108', accent: '#ffaf20', icon: 'star', sparks: 14, duration: 980 },
+    blaze:   { background: '#a23314', ink: '#fff5bd', accent: '#ffb527', icon: 'flame', sparks: 20, duration: 1080 },
+  };
+
+  // 分档录制升调，保持每一档的余音长度。高连击每逢 5 的倍数落到最高音。
+  function chainSound(kind, count) {
+    const step = count <= 6 ? count - 1 : count % 5 === 0 ? 5 : 3 + count % 2;
+    return step === 1 ? kind : kind + step;
+  }
+
   const rules = {
     /* ── 派生规模（改节/幕/拼图数量时，UI 自动跟着变）────────────────── */
     get maxStars() {
@@ -560,6 +577,29 @@
         hitCoins: answerCoins + comboCoins,
         brokeCombo: state.combo >= 2 && combo === 0,
       };
+    },
+    hitFeedback(grade, state) {
+      const { combo, perfectCombo, brokeCombo, hitCoins } = state;
+      const chained = combo >= 2;
+      const kind = perfectCombo >= 2 ? 'blaze' : grade === 'great' && chained ? 'combo' : grade;
+      const count = kind === 'blaze' ? perfectCombo : combo;
+      const sounds = [];
+      let title = config.scoring.grades[grade].label;
+      if (kind === 'blaze' || kind === 'combo') {
+        title += `连击 ×${count}`;
+        sounds.push({ id: chainSound(kind, count), vol: 0.91 });
+      } else {
+        sounds.push({ id: grade, vol: brokeCombo ? 0.48 : 0.86 });
+        if (chained) {
+          title += ` · 连击 ×${combo}`;
+          sounds.push({ id: chainSound('combo', combo), vol: 0.45 });
+        }
+      }
+      if (brokeCombo) {
+        title += ' · 断连';
+        sounds.push({ id: 'break', vol: 0.79 });
+      }
+      return { ...hitStyles[kind], kind, title, sounds, hitCoins };
     },
     starTarget(stars, questionCount) {
       const row = config.scoring.stars.find((row) => row.stars === stars);

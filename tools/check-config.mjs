@@ -158,6 +158,17 @@ check(mixed.combo === 0 && mixed.perfectCombo === 0 && mixed.brokeCombo, '合格
 check(mixed.bestCombo === 4 && mixed.comboCoins === 7, '优秀应保留普通连击，仅连续极致增加极致连击奖励')
 const afterBreak = rules.rhythmHit(mixed, 'perfect')
 check(afterBreak.combo === 1 && afterBreak.hitCoins === 12, '断连后应从一重新计算')
+// 档位独立，普通连击中的第一道极致保留极致主音和普通连击伴音。
+const cue = (...ids) => rules.hitFeedback(ids.at(-1), hits(ids))
+const cues = [...grades.map(([id]) => cue(id)), cue('great', 'great'), cue('perfect', 'perfect')]
+check(new Set(cues.map(c => c.sounds[0].id)).size === cues.length, '每档判定与两种连击应有各自主音')
+check(new Set(cues.map(c => c.background)).size === cues.length, '每档判定与两种连击应有各自徽章底色')
+const layered = cue('great', 'perfect')
+check(layered.kind === 'perfect' && layered.sounds.some(s => s.id === 'combo'), '首次极致续连应叠加普通连击音')
+check(cue('great', 'perfect', 'perfect').kind === 'blaze', '连续两次极致应进入极致连击')
+check(cue('perfect', 'perfect', 'great').kind === 'combo', '极致连击后答出优秀应回到普通连击')
+check(rules.hitFeedback('good', mixed).sounds.some(s => s.id === 'break'), '断连应有收尾音')
+check(rules.hitFeedback('perfect', afterBreak).sounds.length === 1, '断连后首题应回到单音')
 check(rules.rhythmHit(hits(['perfect', 'perfect']), null).correct === 2, '答错不能增加答对数')
 const failed = rules.scoreAct(mixed, 10, true)
 check(failed.stars === 0 && failed.coins === 0 && failed.firstClearBonus === 0, '失败不应发放星级或金币')

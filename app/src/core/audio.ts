@@ -1,5 +1,5 @@
 /**
- * 音效 —— 原创节奏短音与既有界面音效，使用 expo-audio 播放。
+ * 音效 —— 原创分层命中音与既有界面音效，使用 expo-audio 播放。
  *
  * 两个踩过的坑（改代码时别踩回去）：
  *   1. `player.playbackRate = x` 在 expo-audio SDK 58 里只有 getter，赋值会抛
@@ -7,7 +7,7 @@
  *   2. Release 包里 `require()` 资源的 uri 是相对路径，交给播放器前先用
  *      Asset.downloadAsync() 换成本地绝对路径更稳。
  */
-import type { Grade, RhythmState } from '../../../config/gameplay'
+import type { HitFeedback } from '../../../config/gameplay'
 import { Asset } from 'expo-asset'
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio'
 
@@ -22,6 +22,16 @@ const SOURCES = {
   normal: require('../../assets/audio/rhythm/normal.wav'),
   good: require('../../assets/audio/rhythm/good.wav'),
   combo: require('../../assets/audio/rhythm/combo.wav'),
+  great: require('../../assets/audio/rhythm/great.wav'),
+  combo2: require('../../assets/audio/rhythm/combo2.wav'),
+  combo3: require('../../assets/audio/rhythm/combo3.wav'),
+  combo4: require('../../assets/audio/rhythm/combo4.wav'),
+  combo5: require('../../assets/audio/rhythm/combo5.wav'),
+  blaze: require('../../assets/audio/rhythm/blaze.wav'),
+  blaze2: require('../../assets/audio/rhythm/blaze2.wav'),
+  blaze3: require('../../assets/audio/rhythm/blaze3.wav'),
+  blaze4: require('../../assets/audio/rhythm/blaze4.wav'),
+  blaze5: require('../../assets/audio/rhythm/blaze5.wav'),
   perfect: require('../../assets/audio/rhythm/perfect.wav'),
   miss: require('../../assets/audio/rhythm/miss.wav'),
   break: require('../../assets/audio/rhythm/break.wav'),
@@ -40,7 +50,8 @@ let modeReady = false
 let preloadStarted = false
 const lastPlayed = new Map<SfxId, number>()
 
-const WARM_IDS: SfxId[] = [25, 41, 15, 16, 28, 29, 'normal', 'good', 'combo', 'perfect', 'miss', 'break', 'wrong', 'crown']
+const WARM_IDS = Object.keys(SOURCES).map((key) => (Number(key) || key) as SfxId)
+const activeHits = new Set<SfxId>()
 
 function sourceOf(id: SfxId) {
   return resolved.get(id) ?? SOURCES[id]
@@ -97,7 +108,10 @@ export const SFX = {
 
   setEnabled(v: boolean) {
     enabled = v
-    if (!v) for (const player of pool.values()) player.pause()
+    if (!v) {
+      activeHits.clear()
+      for (const player of pool.values()) player.pause()
+    }
   },
   setVolume(v: number) {
     volume = Math.max(0, Math.min(1, v))
@@ -132,19 +146,22 @@ export const SFX = {
     }
   },
 
-  playRhythm(grade: Grade, state: RhythmState) {
-    if (grade === 'perfect' || grade === 'great') {
-      this.play('combo', { vol: 0.68, rate: 2 ** (Math.min(state.combo - 1, 7) / 12) })
-      if (grade === 'perfect') {
-        this.play('perfect', { vol: state.perfectCombo >= 2 ? 0.7 : 0.42, rate: 1 + Math.min(state.perfectCombo - 1, 5) * 0.045 })
-      }
-    } else {
-      this.play(grade, { vol: state.brokeCombo ? 0.38 : 0.6 })
-      if (state.brokeCombo) this.play('break', { vol: 0.62 })
+  stopHit() {
+    for (const id of activeHits) pool.get(id)?.pause()
+    activeHits.clear()
+  },
+
+  playRhythm(hit: HitFeedback) {
+    this.stopHit()
+    if (!enabled) return
+    for (const { id, vol } of hit.sounds) {
+      activeHits.add(id)
+      this.play(id, { vol })
     }
   },
 
   release() {
+    activeHits.clear()
     for (const p of pool.values()) p.release()
     pool.clear()
   },
