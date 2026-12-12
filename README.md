@@ -71,8 +71,9 @@ node tools/responsive.mjs "file://$PWD/index.html?theme=night" /tmp/r-play --js=
 
 ## 原生版进度
 
-`app/` 已完成地图 / 选关 / 答题 / 结算 / 收集册五屏，玩法与 Web 版等价：
+`app/` 已完成选档 / 地图 / 选关 / 答题 / 结算 / 收集册六屏，玩法与 Web 版等价：
 难度模型、每题独立倒计时、显式确认、星级、拼图、金币、掌握度全部复用。
+原生版额外支持**多存档**（每个玩家一份进度，可设 4 位密码，进入前有排行榜）。
 
 验收记录与待办见 [app/README.md](app/README.md)；路线决策与缺口补齐记录见
 [React 跨平台方案](docs/react-跨平台方案.md)。
@@ -84,3 +85,4 @@ node tools/responsive.mjs "file://$PWD/index.html?theme=night" /tmp/r-play --js=
 - [ ] 章节难度递进（目前六章共用同一套关卡参数）
 - [ ] 拼图集齐后的解锁描边动画
 - [ ] 原生版：EAS 上架配置、真机性能验收
+- [ ] 多存档：目前只在本机，云端同步 / 跨设备待做

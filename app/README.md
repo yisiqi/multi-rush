@@ -32,6 +32,7 @@ npx expo-doctor         # 依赖体检
 src/
 ├── app/                     ← Expo Router 路由（每个文件是一个屏）
 │   ├── _layout.tsx            根布局：安全区 + 主题 + 存档加载门
+│   ├── profiles.tsx           选择存档 / 排行榜 / 新建与密码
 │   ├── index.tsx              藏宝地图（含选关 / 外观弹层）
 │   ├── play.tsx               限时答题
 │   ├── result.tsx             结算
@@ -39,7 +40,8 @@ src/
 ├── core/                    ← 框架无关，可直接单测
 │   ├── types.ts               数据类型（与 Web 版 schema 一致）
 │   ├── difficulty.ts          五档难度 + 出题算法（从 Web 版移植）
-│   ├── storage.ts             AsyncStorage 存档适配 + 成绩合并
+│   ├── profiles.ts      多存档：冷启动选档、PIN 保护、排行榜
+│   ├── storage.ts            当前存档数据 + 成绩合并
 │   ├── audio.ts               expo-audio 音效引擎
 │   ├── haptics.ts             expo-haptics 触感反馈
 │   └── run.ts                 结算结果传递槽
@@ -49,7 +51,9 @@ src/
 │   ├── map-board.tsx          藏宝地图（底图 + 六章航标）
 │   ├── sheet.tsx              Modal 版弹层 / 确认框
 │   ├── level-sheet.tsx        选关层
-│   └── theme-sheet.tsx        外观设置
+│   ├── theme-sheet.tsx        外观设置
+│   └── pin-prompt.tsx         4 位 PIN 输入
+│   ├── sheet.tsx
 └── theme/
     ├── colors.ts              设计 token（从 CSS 变量自动抽取）
     ├── metrics.ts             间距 / 圆角 / 字号 / 断点
@@ -108,7 +112,11 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 | 连击 | ✅ 连击窗口衰减（`dt·(7−combo)/6`）、断连音效、进度条、「连击 ×N」无障碍标签 |
 | 实体键盘（Web） | ✅ 数字 / Enter / 空格 / Backspace / Esc |
 | 横竖屏切换 | ✅ 保持本题、输入缓冲、计时与页面 |
-| iPad 横屏 | ✅ 地图 642×756 铺左栏、右侧标题 / 进度 / 按钮三段式；答题面板 1150 宽、按键 104pt；主页禁止上下滑动 |
+| iPad 横屏 | ✅ 地图 642×756 铺左栏、右侧标题 / 进度 / 按钮三段式；答题面板 1150 宽、按键 104pt；结算面板 1150×559；主页禁止上下滑动 |
+| 多存档 | ✅ 冷启动先选档；每份存档独立进度 / 主题 / 音效设置；旧版单存档自动迁移成「旧存档」 |
+| 存档密码 | ✅ 4 位数字 PIN（加盐多轮 SHA-256，不存明文）；进入需校验，错误有提示 |
+| 排行榜 | ✅ 进入前可见，按 星星 > 拼图 > 金币 折算排序，前三名高亮 |
+| 存档管理 | ✅ 新建 / 改名 / 设置与取消密码 / 删除（二次确认） |
 | 手机横屏 | ✅ 左图右按钮，按钮放宽到 380，一屏放下 |
 | 五种视口 | ✅ 390×844 / 430×932 / 834×1112 / 932×430 / 1440×900，无溢出、无第三列换行 |
 | 减少动态效果 | ✅ 跳过入场等待与位移动画 |
@@ -116,7 +124,7 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 
 ## 待办
 
-- [ ] 错题本页面（存档已记录 `mastery`，缺 UI）
+- [ ] 错题本页面（`mastery` 已按存档记录，缺 UI）
 - [ ] 数据统计页面（存档已记录 `history` 流水，缺 UI）
 - [ ] 章节难度递进（目前六章共用同一套关卡参数，与 Web 版一致）
 - [ ] App Store / Play 上架：`eas.json` + 商店素材
@@ -131,6 +139,10 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 | 选关 | 答题 |
 |---|---|
 | ![选关](../shots/rn/level-sheet.png) | ![答题](../shots/rn/play-phone.png) |
+
+| 选择存档（含排行榜） | 存档密码 |
+|---|---|
+| ![选档](../shots/rn/profiles-ipad-landscape.png) | ![密码](../shots/rn/profiles-pin-prompt.png) |
 
 | 结算（三星） | 拼图碎片飞入 |
 |---|---|

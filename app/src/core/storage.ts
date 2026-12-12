@@ -1,14 +1,17 @@
 /**
- * 存档 —— AsyncStorage 适配层。
- * 与 Web 版 localStorage 的 schema 保持一致，方便以后做数据迁移 / 云同步。
+ * 存档 —— 当前存档的内存视图 + 写回钩子。
+ *
+ * 真正的持久化在 profiles.ts：一台设备可以有多份存档（每个玩家一份），
+ * 这里只负责「当前玩家」的数据和业务方法，persist 通过钩子写回 profiles。
+ * 旧版单存档（multirush.save.v1）由 profiles.ts 在首次启动时迁移。
  */
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { Chapter, HistoryEntry, LevelResult, Mastery, SaveData } from './types'
 import { CHAPTERS } from './difficulty'
 
-const KEY = 'multirush.save.v1'
+/** 旧版单存档的键，只在迁移时读取 */
+export const LEGACY_SAVE_KEY = 'multirush.save.v1'
 
-function defaults(): SaveData {
+export function createDefaultSave(): SaveData {
   return {
     version: 1,
     chapters: {},
@@ -19,8 +22,8 @@ function defaults(): SaveData {
   }
 }
 
-function migrate(raw: Partial<SaveData> | null): SaveData {
-  const base = defaults()
+export function normalizeSave(raw: Partial<SaveData> | null): SaveData {
+  const base = createDefaultSave()
   if (!raw) return base
   return {
     ...base,
@@ -33,25 +36,33 @@ function migrate(raw: Partial<SaveData> | null): SaveData {
   }
 }
 
+/** profiles.ts 注册的写回钩子 */
+let persistHook: ((data: SaveData) => void) | null = null
+export function setPersistHook(fn: ((data: SaveData) => void) | null) {
+  persistHook = fn
+}
+
 export const Save = {
-  data: defaults(),
+  data: createDefaultSave(),
   loaded: false,
 
-  async load(): Promise<SaveData> {
-    try {
-      const raw = await AsyncStorage.getItem(KEY)
-      this.data = migrate(raw ? JSON.parse(raw) : null)
-    } catch {
-      this.data = defaults()
-    }
+  /** 切换到某个存档的数据 */
+  attach(data: Partial<SaveData> | null) {
+    this.data = normalizeSave(data)
     this.loaded = true
-    return this.data
+  },
+
+  detach() {
+    this.data = createDefaultSave()
+    this.loaded = false
   },
 
   persist() {
-    AsyncStorage.setItem(KEY, JSON.stringify(this.data)).catch(() => {
-      // 存储失败不阻断游戏（例如无痕 / 配额满）
-    })
+    if (persistHook) {
+      persistHook(this.data)
+      return
+    }
+    // 没有挂载 profiles（极端情况）：直接丢弃，不让游戏崩
   },
 
   /* ── 关卡成绩 ── */

@@ -8,11 +8,12 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native'
-import { router, useFocusEffect } from 'expo-router'
+import { Redirect, router, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { CHAPTERS } from '../core/difficulty'
 import { Save } from '../core/storage'
+import { Profiles, useProfiles } from '../core/profiles'
 import { SFX } from '../core/audio'
 import { Hapt } from '../core/haptics'
 import { useTheme } from '../theme/ThemeProvider'
@@ -29,6 +30,8 @@ export default function MapScreen() {
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
 
+  const { profiles, activeId } = useProfiles()
+  const activeProfile = profiles.find((p) => p.id === activeId) ?? null
   const [, setTick] = useState(0)
   const [levelChapter, setLevelChapter] = useState<number | null>(null)
   const [themeOpen, setThemeOpen] = useState(false)
@@ -120,6 +123,14 @@ export default function MapScreen() {
     <View style={[styles.hud, isPhone && { paddingHorizontal: 12 }]}>
       <Inventory coins={Save.data.coins} pieces={pieces} stars={Save.totalStars()} />
       <View style={{ flexDirection: 'row', gap: 6 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`存档：${activeProfile?.name ?? ''}，切换存档`}
+          onPress={() => router.push('/profiles')}
+          style={({ pressed }) => [styles.hudBtn, pressed && styles.hudPressed]}
+        >
+          <Text style={{ fontSize: 19 }}>{activeProfile?.avatar ?? '🧭'}</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={soundOn ? '关闭声音' : '开启声音'}
@@ -259,6 +270,8 @@ export default function MapScreen() {
       </View>
     </View>
   )
+
+  if (!activeProfile || !Profiles.sessionActive) return <Redirect href="/profiles" />
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.outer }}>

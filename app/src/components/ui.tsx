@@ -154,9 +154,11 @@ export function Inventory({ coins, pieces, stars }: { coins: number; pieces: num
 /** 拼图格子尺寸：与 Web 版一致，整块 1.79:1，3 列 × 2 行 */
 export const PUZZLE_GAP = 3
 export function puzzleCellSize(width: number) {
+  // 向下取到 0.01，避免三列宽度之和比容器多出 0.0x px 而换行（大屏上会变成 2 列 × 3 行）
+  const cellW = Math.floor(((width - PUZZLE_GAP * 2) / 3) * 100) / 100
   return {
-    cellW: (width - PUZZLE_GAP * 2) / 3,
-    cellH: (width / 1.79 - PUZZLE_GAP) / 2,
+    cellW,
+    cellH: Math.floor(((width / 1.79 - PUZZLE_GAP) / 2) * 100) / 100,
   }
 }
 
@@ -197,55 +199,65 @@ export function PuzzleGrid({
     return () => clearTimeout(timer)
   }, [revealIndex, revealDelay, reduced, reveal])
 
+  const cell = (i: number) => {
+    const col = i % 3
+    const row = Math.floor(i / 3)
+    const has = i < owned
+    const isNew = i === revealIndex
+
+    return (
+      <View
+        key={i}
+        style={{
+          width: cellW,
+          height: cellH,
+          overflow: 'hidden',
+          borderRadius: 4,
+          borderWidth: has ? 0 : 1,
+          borderColor: colors.lineStrong,
+          backgroundColor: has ? 'transparent' : colors.surface,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {has ? (
+          <Animated.View
+            style={{
+              // 按「格子 + 间隙」的真实几何裁切，六块拼起来才是连续的
+              position: 'absolute',
+              width: cellW * 3 + gap * 2,
+              height: cellH * 2 + gap,
+              left: -col * (cellW + gap),
+              top: -row * (cellH + gap),
+              opacity: isNew ? reveal : 1,
+              transform: [{ scale: isNew ? reveal.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) : 1 }],
+            }}
+          >
+            <Image source={source} resizeMode="stretch" style={{ width: '100%', height: '100%' }} />
+          </Animated.View>
+        ) : (
+          <Icon name="lock" size={15} color={colors.muted} />
+        )}
+      </View>
+    )
+  }
+
+  // 显式两行，不依赖 flexWrap：宽屏 / 相册卡片上不会因为亚像素误差换行成 2 列
   return (
     <View
       accessible
       accessibilityRole="image"
       accessibilityLabel={`已收集 ${owned} 块，共 6 块`}
-      style={{ flexDirection: 'row', flexWrap: 'wrap', gap, width }}
+      style={{ width }}
     >
-      {Array.from({ length: 6 }).map((_, i) => {
-        const col = i % 3
-        const row = Math.floor(i / 3)
-        const has = i < owned
-        const isNew = i === revealIndex
-
-        return (
-          <View
-            key={i}
-            style={{
-              width: cellW,
-              height: cellH,
-              overflow: 'hidden',
-              borderRadius: 4,
-              borderWidth: has ? 0 : 1,
-              borderColor: colors.lineStrong,
-              backgroundColor: has ? 'transparent' : colors.surface,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {has ? (
-              <Animated.View
-                style={{
-                  // 按「格子 + 间隙」的真实几何裁切，六块拼起来才是连续的
-                  position: 'absolute',
-                  width: cellW * 3 + gap * 2,
-                  height: cellH * 2 + gap,
-                  left: -col * (cellW + gap),
-                  top: -row * (cellH + gap),
-                  opacity: isNew ? reveal : 1,
-                  transform: [{ scale: isNew ? reveal.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }) : 1 }],
-                }}
-              >
-                <Image source={source} resizeMode="stretch" style={{ width: '100%', height: '100%' }} />
-              </Animated.View>
-            ) : (
-              <Icon name="lock" size={15} color={colors.muted} />
-            )}
-          </View>
-        )
-      })}
+      {[0, 1].map((row) => (
+        <View
+          key={row}
+          style={{ flexDirection: 'row', gap, marginTop: row === 0 ? 0 : gap }}
+        >
+          {[0, 1, 2].map((col) => cell(row * 3 + col))}
+        </View>
+      ))}
     </View>
   )
 }

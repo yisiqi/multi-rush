@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 
 import { Save } from '../core/storage'
 import { SFX } from '../core/audio'
+import { Profiles } from '../core/profiles'
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider'
 
 /** 存档是异步读取的，读完再挂载 UI，避免首屏闪烁成空进度 */
@@ -24,6 +25,7 @@ function ThemedApp() {
         <Stack.Screen name="index" />
         <Stack.Screen name="play" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="album" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="profiles" options={{ animation: 'fade' }} />
         <Stack.Screen name="result" options={{ animation: 'fade' }} />
       </Stack>
     </>
@@ -34,8 +36,11 @@ export default function RootLayout() {
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    Save.load()
+    Profiles.load()
       .then(() => {
+        const active = Profiles.active
+        if (active) Save.attach(active.save)
+        else Save.detach()
         SFX.setEnabled(Save.data.settings.sound !== false)
         SFX.init()
       })

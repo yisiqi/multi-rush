@@ -33,7 +33,7 @@ import { PuzzleFly, type PuzzleFlySpec } from '../components/puzzle-fly'
 export default function ResultScreen() {
   const { colors, name } = useTheme()
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
   const params = useLocalSearchParams<{ ch?: string; lv?: string }>()
 
   const result = Run.last
@@ -51,9 +51,16 @@ export default function ResultScreen() {
   const gridRef = useRef<ComponentRef<typeof View>>(null)
   const reduced = useReducedMotion()
 
+  const landscape = width > height
   const wide = width >= 600
-  const panelW = Math.min(width - 20, 827)
-  const gridWidth = wide ? panelW * 0.42 : Math.min(panelW - 28, 350)
+  /** 平板 / 桌面横屏：结算也撑满屏幕，别缩在角落 */
+  const roomy = wide && landscape && width >= 900 && height >= 560
+  const panelW = Math.min(width - (roomy ? 44 : 20), roomy ? 1180 : 827)
+  const gridWidth = roomy
+    ? Math.min(panelW * 0.46 - 56, 470)
+    : wide
+      ? panelW * 0.42
+      : Math.min(panelW - 28, 350)
 
   useEffect(() => {
     if (!success) return
@@ -161,9 +168,9 @@ export default function ResultScreen() {
   }
 
   const copy = (
-    <View style={{ flex: wide ? 1.08 : undefined, padding: wide ? 22 : 14 }}>
+    <View style={{ flex: wide ? 1.08 : undefined, padding: roomy ? 36 : wide ? 22 : 14, justifyContent: 'center' }}>
       {success ? (
-        <StarRow stars={result.stars} size={wide ? 46 : 40} />
+        <StarRow stars={result.stars} size={roomy ? 74 : wide ? 46 : 40} />
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Icon name="route" size={16} color={colors.teal} />
@@ -171,7 +178,12 @@ export default function ResultScreen() {
         </View>
       )}
 
-      <Text style={[styles.title, { color: colors.text, fontFamily: FONT_DISPLAY, fontSize: wide ? 34 : 26 }]}>
+      <Text
+        style={[
+          styles.title,
+          { color: colors.text, fontFamily: FONT_DISPLAY, fontSize: roomy ? 54 : wide ? 34 : 26 },
+        ]}
+      >
         {success ? '闯关成功！' : result.byTimeout ? '时间到了' : '再试一次'}
       </Text>
       <Text style={{ fontSize: 13, color: colors.muted, marginTop: 4 }}>
@@ -183,35 +195,61 @@ export default function ResultScreen() {
       </Text>
 
       {/* 统计 */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 14 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: roomy ? 10 : 7, marginTop: roomy ? 20 : 14 }}>
         {statPairs.map(([v, l]) => (
           <View
             key={l}
             style={{
               flexGrow: 1,
               flexBasis: '46%',
-              minWidth: 110,
-              padding: 9,
-              borderRadius: 9,
+              minWidth: roomy ? 170 : 110,
+              padding: roomy ? 17 : 9,
+              borderRadius: roomy ? 12 : 9,
               backgroundColor: colors.inset,
             }}
           >
-            <Text style={{ fontSize: 21, fontWeight: '800', color: colors.text, fontFamily: FONT_DISPLAY }}>{v}</Text>
-            <Text style={{ fontSize: 10, fontWeight: '700', color: colors.muted, marginTop: 2 }}>{l}</Text>
+            <Text
+              style={{ fontSize: roomy ? 34 : 21, fontWeight: '800', color: colors.text, fontFamily: FONT_DISPLAY }}
+            >
+              {v}
+            </Text>
+            <Text style={{ fontSize: roomy ? 13 : 10, fontWeight: '700', color: colors.muted, marginTop: 2 }}>
+              {l}
+            </Text>
           </View>
         ))}
       </View>
 
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+      <View style={{ flexDirection: 'row', gap: 12, marginTop: roomy ? 24 : 16 }}>
         {success ? (
           <>
-            <Button label="再玩本关" variant="secondary" style={{ flex: 1 }} onPress={retry} />
-            <Button label={lvId < 6 ? '下一关' : '返回章节'} icon="arrow" style={{ flex: 1.2 }} onPress={next} />
+            <Button
+              label="再玩本关"
+              variant="secondary"
+              style={{ flex: 1, minHeight: roomy ? 64 : 48 }}
+              onPress={retry}
+            />
+            <Button
+              label={lvId < 6 ? '下一关' : '返回章节'}
+              icon="arrow"
+              style={{ flex: 1.2, minHeight: roomy ? 64 : 48 }}
+              onPress={next}
+            />
           </>
         ) : (
           <>
-            <Button label="返回章节" variant="secondary" style={{ flex: 1 }} onPress={goHome} />
-            <Button label="再来一次" icon="arrow" style={{ flex: 1.2 }} onPress={retry} />
+            <Button
+              label="返回章节"
+              variant="secondary"
+              style={{ flex: 1, minHeight: roomy ? 64 : 48 }}
+              onPress={goHome}
+            />
+            <Button
+              label="再来一次"
+              icon="arrow"
+              style={{ flex: 1.2, minHeight: roomy ? 64 : 48 }}
+              onPress={retry}
+            />
           </>
         )}
       </View>
@@ -222,8 +260,9 @@ export default function ResultScreen() {
     <View
       style={{
         flex: wide ? 1 : undefined,
-        padding: wide ? 20 : 14,
-        gap: 8,
+        padding: roomy ? 32 : wide ? 20 : 14,
+        gap: roomy ? 18 : 8,
+        justifyContent: 'center',
         backgroundColor: colors.gameSurface,
         borderLeftWidth: wide ? 1 : 0,
         borderTopWidth: wide ? 0 : 1,
@@ -235,8 +274,12 @@ export default function ResultScreen() {
         collapsable={false}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
       >
-        <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{chapter.name}拼图</Text>
-        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.teal }}>{shownOwned} / 6 块</Text>
+        <Text style={{ fontSize: roomy ? 23 : 16, fontWeight: '800', color: colors.text }}>
+          {chapter.name}拼图
+        </Text>
+        <Text style={{ fontSize: roomy ? 15 : 12, fontWeight: '700', color: colors.teal }}>
+          {shownOwned} / 6 块
+        </Text>
       </View>
       <View ref={gridRef} collapsable={false}>
         <PuzzleGrid
@@ -269,15 +312,16 @@ export default function ResultScreen() {
     <View
       style={{
         flex: wide ? 1 : undefined,
-        padding: wide ? 20 : 14,
-        gap: 8,
+        padding: roomy ? 32 : wide ? 20 : 14,
+        gap: roomy ? 18 : 8,
+        justifyContent: 'center',
         backgroundColor: colors.gameSurface,
         borderLeftWidth: wide ? 1 : 0,
         borderTopWidth: wide ? 0 : 1,
         borderColor: colors.gameLine,
       }}
     >
-      <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>这题的正确答案</Text>
+      <Text style={{ fontSize: roomy ? 21 : 16, fontWeight: '800', color: colors.text }}>这题的正确答案</Text>
       <View
         style={{
           padding: 14,
@@ -287,7 +331,14 @@ export default function ResultScreen() {
           backgroundColor: colors.surface,
         }}
       >
-        <Text style={{ fontSize: 28, fontWeight: '800', color: colors.text, fontFamily: FONT_DISPLAY }}>
+        <Text
+          style={{
+            fontSize: roomy ? 44 : 28,
+            fontWeight: '800',
+            color: colors.text,
+            fontFamily: FONT_DISPLAY,
+          }}
+        >
           {result.pair[0]} × {result.pair[1]} = {result.pair[0] * result.pair[1]}
         </Text>
         <Text style={{ fontSize: 12, color: colors.muted, marginTop: 6 }}>
@@ -312,11 +363,15 @@ export default function ResultScreen() {
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{
-          paddingTop: insets.top + 10,
-          paddingBottom: insets.bottom + 24,
-          paddingHorizontal: 10,
+          flexGrow: 1,
+          justifyContent: roomy ? 'center' : 'flex-start',
+          paddingTop: insets.top + (roomy ? 4 : 10),
+          paddingBottom: insets.bottom + (roomy ? 16 : 24),
+          paddingHorizontal: roomy ? 10 : 10,
           alignItems: 'center',
         }}
+        scrollEnabled={!roomy}
+        bounces={false}
       >
         <View style={{ width: panelW, marginBottom: 10 }}>
           <Pressable
