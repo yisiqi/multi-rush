@@ -5,12 +5,12 @@
  * 检查内容：
  *   1. config/gameplay.js 能被 Node（CJS）与浏览器（window 全局）两种方式加载，且内容一致
  *   2. 五档难度表完整覆盖 [minFactor, maxFactor] 内所有知识点，且不重复、不越界
- *   3. 关卡参数合法：题数为正整数、时限 > 0、range 合法、难度分布长度/总和正确
- *   4. 章节 / 拼图 / 星级 / 计时 / 掌握度 / 金币 / 解锁 / 排行榜 / PIN 各数值自洽
+ *   3. 幕参数合法：题数为正整数、时限 > 0、range 合法、难度分布长度/总和正确
+ *   4. 节 / 拼图 / 星级 / 计时 / 掌握度 / 金币 / 解锁 / 排行榜 / PIN 各数值自洽
  *   5. rules 公式冒烟：掌握度因子边界、星级阈值、金币公式、解锁规则、派生规模
  *
  * 只做「结构不变量」校验（不锁死具体数值），所以正常调参不会误报；
- * 若确实要改结构（如加第 7 章、改档位数），按提示同步调整这里即可。
+ * 若确实要改结构（如加第 7 节、改档位数），按提示同步调整这里即可。
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -80,10 +80,10 @@ check(
   `知识点数量不符：配置 ${seenPairs.size} 个 / 应有 ${expectedPairs.size} 个`,
 )
 
-/* ── 3. 关卡 ─────────────────────────────────────────────────────── */
-check(config.levels.length >= 1, '至少需要一个关卡')
+/* ── 3. 幕 ───────────────────────────────────────────────────────── */
+check(config.levels.length >= 1, '至少需要一幕（levels 数组）')
 config.levels.forEach((level, index) => {
-  const tag = `第 ${level.id} 关`
+  const tag = `第 ${level.id} 幕`
   check(level.id === index + 1, `${tag} 的 id 应连续递增`)
   check(Number.isInteger(level.n) && level.n > 0, `${tag} 题数必须为正整数`)
   check(level.qTime > 0, `${tag} 每题时限必须 > 0`)
@@ -102,10 +102,10 @@ config.levels.forEach((level, index) => {
   }
 })
 
-/* ── 4. 章节 / 拼图 ──────────────────────────────────────────────── */
+/* ── 4. 节 / 拼图 ────────────────────────────────────────────────── */
 const slugs = new Set()
 config.board.chapters.forEach((chapter, index) => {
-  const tag = `第 ${chapter.id} 章`
+  const tag = `第 ${chapter.id} 节`
   check(chapter.id === index + 1, `${tag} 的 id 应连续递增`)
   check(!!chapter.name && !!chapter.poem, `${tag} 缺少名称或藏宝诗`)
   check(!!chapter.slug && !slugs.has(chapter.slug), `${tag} slug 缺失或重复：${chapter.slug}`)
@@ -155,12 +155,12 @@ check(mastery.fastThresholdMs < mastery.slowThresholdMs, '“快速答对”阈�
 check(near(mastery.avgTime.previousWeight + mastery.avgTime.latestWeight, 1, 1e-9), '平均用时 EWMA 两项权重之和应为 1')
 
 /* ── 7. 解锁 / 排行榜 / 账号 ─────────────────────────────────────── */
-check(config.progression.levelUnlockMinStars >= 0, '关卡解锁星级不能为负')
+check(config.progression.levelUnlockMinStars >= 0, '幕解锁星级不能为负')
 check(
   config.progression.chapterUnlockClearedLevels == null ||
     (config.progression.chapterUnlockClearedLevels >= 1 &&
       config.progression.chapterUnlockClearedLevels <= config.levels.length),
-  '章节解锁所需通关数应为 null 或 1..关卡总数',
+  '节解锁所需通关幕数应为 null 或 1..每节幕数',
 )
 check(config.leaderboard.coinDivisor > 0, '排行榜金币除数必须 > 0')
 check(config.leaderboard.weights.star >= 0 && config.leaderboard.weights.piece >= 0, '排行榜权重不能为负')
@@ -186,18 +186,18 @@ check(rules.isFastAnswer(fastLimit + 1, 2000) === false, 'isFastAnswer 边界外
 check(rules.coinsFor(0, 1, false) === 0, '无剩余时间的 1 星通关不应有金币')
 check(rules.coinsFor(0, rules.maxStars, true) === config.scoring.coins.perfectBonus + config.scoring.coins.firstClearBonus, '满星首通金币公式异常')
 const fullRemain = rules.totalLimitMs(config.levels[config.levels.length - 1])
-check(rules.coinsFor(fullRemain, 1, false) > 0, '整关剩余时间应产生金币')
+check(rules.coinsFor(fullRemain, 1, false) > 0, '整幕剩余时间应产生金币')
 check(rules.nextMastery(0.5, true, 0) === Math.min(config.mastery.max, 0.5 + config.mastery.gain.fast), '快速答对掌握度公式异常')
 check(rules.nextMastery(0.5, false, 0) === Math.max(config.mastery.min, 0.5 - config.mastery.wrongLoss), '答错掌握度公式异常')
 check(rules.nextMastery(1, true, 0) === config.mastery.max, '掌握度上限未生效')
 check(rules.nextMastery(0, false, 0) === config.mastery.min, '掌握度下限未生效')
 check(rules.nextAvgTime(0, 1234) === 1234, '首次平均用时应取本次耗时')
-check(rules.isLevelUnlocked(1, 0) === true, '第 1 关应恒解锁')
-check(rules.isChapterUnlocked(1, 0) === true, '第 1 章应恒解锁')
+check(rules.isLevelUnlocked(1, 0) === true, '第 1 幕应恒解锁')
+check(rules.isChapterUnlocked(1, 0) === true, '第 1 节应恒解锁')
 check(
   rules.isChapterUnlocked(2, rules.chapterUnlockClearedLevels) === true &&
     rules.isChapterUnlocked(2, rules.chapterUnlockClearedLevels - 1) === false,
-  '章节解锁边界异常',
+  '节解锁边界异常',
 )
 check(
   rules.totalPieces === config.board.chapters.length * config.puzzle.piecesPerChapter,
@@ -205,11 +205,11 @@ check(
 )
 check(
   rules.totalLevels === config.board.chapters.length * config.levels.length,
-  '总关卡数派生异常',
+  '总幕数派生异常',
 )
 check(
   config.puzzle.piecesPerChapter <= config.levels.length,
-  '每章拼图块数不应多于关卡数（否则拼图无法集齐）',
+  '每节拼图块数不应多于每节幕数（否则拼图无法集齐）',
 )
 check(
   rules.leaderboardScore({ stars: 1, pieces: 1, coins: config.leaderboard.coinDivisor }) ===
@@ -219,7 +219,7 @@ check(
 
 /* ── 输出 ─────────────────────────────────────────────────────────── */
 console.log('\n══════ 数值配置自检 ══════')
-console.log(`配置：${config.board.chapters.length} 章 × ${config.levels.length} 关 · ` +
+console.log(`配置：1 章 × ${config.board.chapters.length} 节 × ${config.levels.length} 幕 · ` +
   `${config.tiers.length} 档难度 · ${rules.totalPieces} 块拼图`)
 console.log(`题目：${config.levels.map((lv) => `${lv.n}题/${lv.qTime}s`).join('、')}`)
 if (warnings.length) {

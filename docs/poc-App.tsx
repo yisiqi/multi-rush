@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Sprite from './Sprite'
 
-/* ── 数据：从 difficulty.js 搬过来的章节表 ─────────────────────── */
+/* ── 数据：从 difficulty.js 搬过来的节表 ─────────────────────── */
+// 术语见 docs/术语表.md：代码字段名沿用 chapters（= 节）、levels（= 幕）
 const CHAPTERS = [
   { id: 1, name: '星空罗盘', slug: '01-compass', poem: '北极星下，指针指向归途' },
   { id: 2, name: '深海宝箱', slug: '02-ocean', poem: '沉船之底，锁孔藏着潮声' },
@@ -53,7 +54,7 @@ function MapScreen({ onStart }: { onStart: () => void }) {
       <div className="game-title">
         <p>ＭＵＬＴＩＲＵＳＨ</p>
         <h1>乘法竞速赛</h1>
-        <span>藏宝群岛</span>
+        <span>第一章 · 藏宝群岛</span>
       </div>
       <div className="waypoints">
         {CHAPTERS.map((c, i) => {
@@ -71,14 +72,14 @@ function MapScreen({ onStart }: { onStart: () => void }) {
                 {unlocked ? null : <i className="seal"><Icon name="lock" /></i>}
               </span>
               <b>{c.name}</b>
-              {isCurrent ? <small>{cleared} / 6 关</small> : null}
+              {isCurrent ? <small>{cleared} / 6 幕</small> : null}
             </button>
           )
         })}
       </div>
       <div className="expedition">
         <button className="button primary expedition-button" onClick={onStart}>
-          <span>继续探险<small>{CHAPTERS[0].name} · 第 {curLevel} 关</small></span>
+          <span>继续探险<small>{CHAPTERS[0].name} · 第 {curLevel} 幕</small></span>
           <Icon name="arrow" />
         </button>
         <nav className="game-dock" aria-label="探险记录">
@@ -93,7 +94,7 @@ function MapScreen({ onStart }: { onStart: () => void }) {
 
 /* ── 答题屏：计时器直接改 DOM，不走 React state ────────────────── */
 function PlayScreen({ onBack }: { onBack: () => void }) {
-  const level = LEVELS[2]                 // 第 3 关
+  const level = LEVELS[2]                 // 第 3 幕
   const [index] = useState(3)             // 第 4 题
   const [entry, setEntry] = useState('56')
   const [status, setStatus] = useState<'' | 'correct' | 'wrong'>('')
@@ -138,8 +139,8 @@ function PlayScreen({ onBack }: { onBack: () => void }) {
   return (
     <section className="game" aria-label="答题">
       <div className="breadcrumb">
-        <button className="icon-button" onClick={onBack} aria-label="离开本关"><Icon name="back" /></button>
-        <div className="breadcrumb-label">{CHAPTERS[0].name} <span aria-hidden="true">/</span> <b>第 3 关</b></div>
+        <button className="icon-button" onClick={onBack} aria-label="离开本幕"><Icon name="back" /></button>
+        <div className="breadcrumb-label">{CHAPTERS[0].name} <span aria-hidden="true">/</span> <b>第 3 幕</b></div>
       </div>
       <div className="play-panel panel">
         <div className="play-head">

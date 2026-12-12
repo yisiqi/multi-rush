@@ -64,10 +64,10 @@ function mapNodes() {
     const current = index === 0;
     return '<button class="map-node node-' + (index + 1) + (current ? ' current' : ' locked') +
       '" ' + (current ? 'data-action="levels"' : 'disabled') + ' aria-label="' + name +
-      (current ? '，' + state.cleared + ' / 6 关' : '，未解锁') +
+      (current ? '，' + state.cleared + ' / 6 幕' : '，未解锁') +
       '"><span class="medallion"><img src="' + (current ? 'assets/icons/compass.svg' : asset(index)) +
       '" alt="">' + (current ? '' : '<i class="seal">' + icon('lock') + '</i>') +
-      '</span><b>' + name + '</b>' + (current ? '<small>' + state.cleared + ' / 6 关</small>' : '') + '</button>';
+      '</span><b>' + name + '</b>' + (current ? '<small>' + state.cleared + ' / 6 幕</small>' : '') + '</button>';
   }).join('');
 }
 function inventory() {
@@ -76,12 +76,12 @@ function inventory() {
     ' / 36</span><span aria-label="星星 ' + state.stars + '">' + icon('star') + state.stars + '</span></div>';
 }
 function home() {
-  return '<section class="world" aria-label="藏宝地图"><div class="world-map" role="img" aria-label="六座小岛由航线串联"></div>' +
+  return '<section class="world" aria-label="藏宝地图"><div class="world-map" role="img" aria-label="六节藏宝地由航线串联"></div>' +
     '<div class="world-inventory">' + inventory() + '</div><div class="game-title"><p>ＭＵＬＴＩＲＵＳＨ</p>' +
-    '<h1>乘法竞速赛</h1><span>藏宝群岛</span></div><div class="waypoints">' + mapNodes() + '</div>' +
+    '<h1>乘法竞速赛</h1><span>第一章 · 藏宝群岛</span></div><div class="waypoints">' + mapNodes() + '</div>' +
     '<div class="expedition"><button class="button primary expedition-button" data-action="continue">' +
     '<span>' + (state.cleared ? '继续探险' : '开始探险') + '<small>星空罗盘 · 第 ' + Math.min(state.cleared + 1, 6) +
-    ' 关</small></span>' + icon('arrow') + '</button><nav class="game-dock" aria-label="探险记录">' +
+    ' 幕</small></span>' + icon('arrow') + '</button><nav class="game-dock" aria-label="探险记录">' +
     '<button data-screen="album">' + icon('puzzle') + '<span>拼图</span></button>' +
     '<button aria-disabled="true" data-action="unavailable">' + icon('book') + '<span>错题本</span></button>' +
     '<button aria-disabled="true" data-action="unavailable">' + icon('chart') + '<span>统计</span></button></nav></div></section>';
@@ -89,7 +89,7 @@ function home() {
 function crumb(label, action = '') {
   return '<div class="breadcrumb"><button class="icon-button" ' +
     (action ? 'data-action="' + action + '"' : 'data-screen="home"') +
-    ' aria-label="' + (action ? '离开本关' : '返回首页') + '">' + icon('back') +
+    ' aria-label="' + (action ? '离开本幕' : '返回首页') + '">' + icon('back') +
     '</button><div class="breadcrumb-label">' + label + '</div></div>';
 }
 function levelPair() {
@@ -114,7 +114,7 @@ function play() {
   const [count, limit] = levels[state.level - 1];
   const dots = Array.from({ length: count }, (_, i) => '<i class="dot ' +
     (i < state.index ? 'done' : i === state.index ? 'current' : '') + '"></i>').join('');
-  return '<section class="game" aria-label="答题">' + crumb('星空罗盘 <span aria-hidden="true">/</span> <b>第 ' + state.level + ' 关</b>', 'leave') +
+  return '<section class="game" aria-label="答题">' + crumb('星空罗盘 <span aria-hidden="true">/</span> <b>第 ' + state.level + ' 幕</b>', 'leave') +
     '<div class="play-panel panel"><div class="play-head"><div class="question-index"><b>第 ' + (state.index + 1) +
     ' 题 / 共 ' + count + ' 题</b><small>每题 ' + limit.toFixed(1) + ' 秒</small></div>' +
     '<div class="timer-zone"><div class="timer-block">' + icon('clock') +
@@ -138,7 +138,7 @@ function puzzle(index, owned) {
 }
 function album() {
   return '<section class="album-page">' + crumb('<b>探险记录</b>') +
-    '<div class="album-heading"><div><h1>拼图收集册</h1><p>每个关卡首次通过，点亮一块藏宝拼图。</p></div>' +
+    '<div class="album-heading"><div><h1>拼图收集册</h1><p>每一幕首次通过，点亮一块拼图；集齐 6 块拼成这一节的藏宝图。</p></div>' +
     inventory() + '</div><div class="album-grid">' + chapters.map(([name], i) => {
       const owned = i === 0 ? state.cleared : 0;
       return '<article class="album-card panel">' + puzzle(i, owned) +
@@ -153,19 +153,19 @@ function resultContent() {
   const [a, b] = res.pair ?? [7, 8];
   const missed = state.reason === 'timeout';
   const title = success ? '闯关成功！' : missed ? '时间到了' : '再试一次';
-  const subtitle = success ? '这一关全答对了。' : missed ? '这题还没确认，看看答案再试一次。' : '离通关又近了一步，看看这道题。';
+  const subtitle = success ? '这一幕全答对了。' : missed ? '这题还没确认，看看答案再试一次。' : '离通关又近了一步，看看这道题。';
   const stars = Array.from({ length: 3 }, (_, i) => i < res.stars ?
     '<img src="assets/icons/reward-star.svg" alt="">' : icon('star', 'off')).join('');
   const stats = [[res.correct + ' / ' + res.count, '答对 / 已挑战'], [res.time.toFixed(2) + ' s', '累计用时'],
     [res.average.toFixed(2) + ' s', '平均每题'], [res.fastest.toFixed(2) + ' s', '最快一题']];
   const statsMarkup = stats.map(([value, label]) => '<div><b>' + value + '</b><small>' + label + '</small></div>').join('');
-  return '<section class="game">' + crumb('星空罗盘 <span aria-hidden="true">/</span> <b>第 ' + state.level + ' 关</b>') +
+  return '<section class="game">' + crumb('星空罗盘 <span aria-hidden="true">/</span> <b>第 ' + state.level + ' 幕</b>') +
     '<div class="result-panel panel" data-outcome="' + state.outcome + '"><div class="result-copy">' +
     (success ? '<div class="result-stars" aria-label="获得 ' + res.stars + ' 星">' + stars + '</div>' : '<p class="kicker">' + icon('route') + '闯关回顾</p>') +
     '<h1>' + title + '</h1><p class="message">' + subtitle + '</p><div class="stat-grid">' + statsMarkup + '</div>' +
-    '<div class="result-buttons"><button class="button secondary" ' + (success ? 'data-action="retry">再玩本关' : 'data-screen="home">返回章节') +
-    '</button><button class="button primary" ' + (success && state.level === 6 ? 'data-screen="home">返回章节' :
-      'data-action="' + (success ? 'next' : 'retry') + '">' + (success ? '下一关' : '再来一次')) + icon('arrow') + '</button></div></div>' +
+    '<div class="result-buttons"><button class="button secondary" ' + (success ? 'data-action="retry">再玩本幕' : 'data-screen="home">返回地图') +
+    '</button><button class="button primary" ' + (success && state.level === 6 ? 'data-screen="home">返回地图' :
+      'data-action="' + (success ? 'next' : 'retry') + '">' + (success ? '下一幕' : '再来一次')) + icon('arrow') + '</button></div></div>' +
     '<aside class="reward-pane">' + (success ?
       '<div class="reward-top"><h2 class="reward-title">星空罗盘拼图</h2><span class="kicker">' + state.cleared + ' / 6 块</span></div>' +
       puzzle(0, state.cleared) + '<div class="reward-tags">' +
@@ -211,7 +211,7 @@ function showLevels() {
     const locked = !cleared && !current;
     return '<button class="level" ' + (current ? 'aria-current="step" ' : '') +
       (locked ? 'disabled' : 'data-level="' + num + '"') + '><span class="index">' + num + '</span><span><b>第 ' + num +
-      ' 关</b><small>' + count + ' 题 · 每题 ' + limit.toFixed(1) + ' 秒</small></span><span class="marks ' +
+      ' 幕</b><small>' + count + ' 题 · 每题 ' + limit.toFixed(1) + ' 秒</small></span><span class="marks ' +
       (cleared ? 'stars' : '') + '">' + (cleared ? '<span class="visually-hidden">已获 3 星</span>' + icon('star').repeat(3) :
         current ? icon('arrow') : '<span class="visually-hidden">未解锁</span>' + icon('lock')) + '</span></button>';
   }).join('');
@@ -224,7 +224,7 @@ function showLeave() {
   openDialog('<header class="dialog-head"><h2 id="dialogHeading">离开这次挑战？</h2>' + closeButton() +
     '</header><p class="dialog-copy">这次作答不会计入成绩，之前得到的奖励会保留。</p>' +
     '<div class="dialog-actions"><button class="button secondary" data-action="close">继续答题</button>' +
-    '<button class="button primary" data-action="leave-home">返回章节</button></div>');
+    '<button class="button primary" data-action="leave-home">返回地图</button></div>');
 }
 function updateAnswer() {
   const output = $('.answer');

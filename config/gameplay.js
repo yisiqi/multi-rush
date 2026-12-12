@@ -58,12 +58,12 @@
         sound: true,
         /** 'auto' | 'day' | 'night' */
         theme: 'auto',
-        /** 难度曲线 0~1：0 = 六关几乎一样平缓，1 = 完整爬坡 */
+        /** 难度曲线 0~1：0 = 六幕几乎一样平缓，1 = 完整爬坡 */
         curve: 1,
       },
     },
 
-    /* ── 棋盘 / 乘法表范围 / 章节 ─────────────────────────────────────── */
+    /* ── 棋盘 / 乘法表范围 / 节 ───────────────────────────────────────── */
     board: {
       /** 最小因数（乘法表起点） */
       minFactor: 1,
@@ -72,9 +72,10 @@
       /** 答案最多几位数字：81 → 2 位 */
       answerMaxDigits: 2,
       /**
-       * 六章藏宝群岛。id 从 1 连续编号；slug 对应 skin/assets/chapters/*.svg；
+       * 六节藏宝群岛（当前 1 章「藏宝群岛」下的 6 节；字段名 chapters 为历史命名）。
+       * id 从 1 连续编号；slug 对应 skin/assets/chapters/*.svg；
        * emoji / c1 / c2 仅 Web 版主题使用，原生版忽略。
-       * 章节数、总拼图数、总关卡数都由本数组长度 + levels 长度派生。
+       * 节数、总拼图数、总幕数都由本数组长度 + levels 长度派生。
        */
       chapters: [
         { id: 1, name: '星空罗盘', emoji: '🧭', slug: '01-compass', c1: '#2b2a7a', c2: '#8b5cf6', poem: '北极星下，指针指向归途' },
@@ -88,12 +89,12 @@
 
     /* ── 拼图 ─────────────────────────────────────────────────────────── */
     puzzle: {
-      /** 每章拼图块数：首次通过一关点亮一块 */
+      /** 每节拼图块数：首次通过一幕点亮一块（= 每节幕数） */
       piecesPerChapter: 6,
       /** 拼图切块列数 / 行数（3 × 2 = 6 块，与 piecesPerChapter 保持一致） */
       columns: 3,
       rows: 2,
-      /** 章节插画宽高比（原生版 PuzzleGrid 按它算格子高度） */
+      /** 节插画宽高比（原生版 PuzzleGrid 按它算格子高度） */
       aspectRatio: 1.79,
     },
 
@@ -137,10 +138,11 @@
     ],
 
     /**
-     * 每章 6 关。题数 n 决定整关时长（n × qTime），dist 决定题目难度分布。
+     * 每节 6 幕（字段名 levels 为历史命名，语义是「幕」）。
+     * 题数 n 决定整幕时长（n × qTime），dist 决定题目难度分布。
      *
      *   qTime  每题独立时限（秒）。倒计时归零 → 该题判「未回答」。
-     *   range  本题允许的最大因数（前两关收窄到 5 / 7，先建立信心）
+     *   range  本题允许的最大因数（前两幕收窄到 5 / 7，先建立信心）
      *   dist   各档位占比，长度必须等于 tiers.length，总和为 1；
      *          整数题数由最大余数法分配（rules 之外的 allocCounts）。
      */
@@ -177,7 +179,7 @@
       /** 某档位可用知识点不够时，从相邻档位借题的搜索深度与距离 */
       borrow: { depth: 5, distances: [1, 2] },
 
-      /** 难度曲线 curve=0 时，所有关都向这个下标的关卡看齐（第 3 关 = 最平缓的中段） */
+      /** 难度曲线 curve=0 时，所有幕都向这个下标的幕看齐（第 3 幕 = 最平缓的中段） */
       flatLevelIndex: 2,
     },
 
@@ -283,11 +285,11 @@
      *  六、解锁与进度
      * ====================================================================*/
     progression: {
-      /** 上一关至少拿到几星才解锁下一关（1 = 通关过即可） */
+      /** 上一幕至少拿到几星才解锁下一幕（1 = 通关过即可） */
       levelUnlockMinStars: 1,
       /**
-       * 解锁下一章需要通关本章多少关。
-       * null = 全部关卡（等于 levels.length），改数值可做「通关 5 关即解锁」。
+       * 解锁下一节需要通关本节多少幕。
+       * null = 全部幕（等于 levels.length），改数值可做「通关 5 幕即解锁」。
        */
       chapterUnlockClearedLevels: null,
     },
@@ -335,7 +337,7 @@
   });
 
   const rules = {
-    /* ── 派生规模（改章节/关卡/拼图数量时，UI 自动跟着变）────────────── */
+    /* ── 派生规模（改节/幕/拼图数量时，UI 自动跟着变）────────────────── */
     get maxStars() {
       return config.scoring.stars.reduce((max, row) => Math.max(max, row.stars), 0);
     },
@@ -351,11 +353,11 @@
     get totalPieces() {
       return config.board.chapters.length * config.puzzle.piecesPerChapter;
     },
-    /** 全部关卡数（章节 × 每章关卡） */
+    /** 全部幕数（节 × 每节幕数） */
     get totalLevels() {
       return config.board.chapters.length * config.levels.length;
     },
-    /** 解锁下一章需要通关的关卡数（chapterUnlockClearedLevels 为 null 时 = 全部） */
+    /** 解锁下一节需要通关的幕数（chapterUnlockClearedLevels 为 null 时 = 全部幕） */
     get chapterUnlockClearedLevels() {
       const need = config.progression.chapterUnlockClearedLevels;
       return need == null ? config.levels.length : need;
@@ -366,7 +368,7 @@
     qLimitMs(level) {
       return Math.round(level.qTime * 1000);
     },
-    /** 整关总时限（毫秒）= 题数 × 每题时限 */
+    /** 整幕总时限（毫秒）= 题数 × 每题时限 */
     totalLimitMs(level) {
       return level.n * rules.qLimitMs(level);
     },
@@ -414,8 +416,8 @@
       return rules.tierWeight(a, b) * rules.personalFactor(masteryValue) * rules.magnitudeFactor(a, b);
     },
     /**
-     * 难度曲线插值：curve=0 时全部关向 flatLevelIndex 那一关的分布看齐，
-     * curve=1 时保持关卡自身分布。
+     * 难度曲线插值：curve=0 时全部幕向 flatLevelIndex 那一幕的分布看齐，
+     * curve=1 时保持幕自身分布。
      */
     curveDist(level, curve) {
       const c = clamp(typeof curve === 'number' ? curve : config.defaults.settings.curve, 0, 1);
@@ -469,11 +471,11 @@
     },
 
     /* ── 解锁 ─────────────────────────────────────────────────────────── */
-    /** 关卡是否解锁（第 1 关恒解锁；其余看上一关星级） */
+    /** 幕是否解锁（第 1 幕恒解锁；其余看上一幕星级） */
     isLevelUnlocked(levelId, prevStars) {
       return levelId <= 1 || (prevStars || 0) >= config.progression.levelUnlockMinStars;
     },
-    /** 章节是否解锁（第 1 章恒解锁；其余看上一章通关数） */
+    /** 节是否解锁（第 1 节恒解锁；其余看上一节通关幕数） */
     isChapterUnlocked(chapterId, clearedLevels) {
       if (chapterId <= 1) return true;
       return (clearedLevels || 0) >= rules.chapterUnlockClearedLevels;

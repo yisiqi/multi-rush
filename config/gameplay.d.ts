@@ -8,6 +8,10 @@
  * 数值含义见 config/gameplay.js 内的注释与 docs/数值配置.md。
  */
 
+/**
+ * 节（Section）配置。字段名沿用历史命名 chapters，语义是「节」。
+ * 当前只有 1 章「藏宝群岛」，其下有 6 节。
+ */
 export interface ChapterConfig {
   id: number
   name: string
@@ -25,6 +29,7 @@ export interface TierConfig {
   pairs: number[][]
 }
 
+/** 幕（Act）参数。字段名沿用历史命名 levels，语义是「幕」。 */
 export interface LevelConfigShape {
   id: number
   n: number

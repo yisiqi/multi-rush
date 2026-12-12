@@ -8,7 +8,7 @@ const demos = [
   ['连击增长', '260 ms', 'motion-combo', '<span class="combo">连击 ×4</span>'],
   ['通关授星', '490 ms', 'motion-stars', '<span class="result-stars">' + '<img src="../assets/icons/reward-star.svg" alt="星星">'.repeat(3) + '</span>'],
   ['拼图飞入', '380 ms', 'flight', '<span class="flight-track"><img src="../assets/icons/reward-piece.svg" alt="新碎片"><span class="slot" aria-label="目标格"></span></span>'],
-  ['集齐并解锁', '650 ms', 'unlock', '<span class="unlock">下一章</span>'],
+  ['集齐并解锁', '650 ms', 'unlock', '<span class="unlock">下一节</span>'],
 ];
 const samples = document.querySelector('#samples');
 samples.innerHTML = demos.map(([label,time,kind,body]) =>
@@ -57,7 +57,7 @@ samples.addEventListener('click', (event) => {
   const target = body.firstElementChild;
   if (motion === 'flight') { fly(body); return; }
   if (motion === 'unlock') {
-    target.textContent = '下一章已解锁';
+    target.textContent = '下一节已解锁';
     target.classList.add('revealed');
   }
   const animationClass = motion === 'unlock' ? 'motion-lock' : motion;

@@ -33,7 +33,7 @@ src/
 ├── app/                     ← Expo Router 路由（每个文件是一个屏）
 │   ├── _layout.tsx            根布局：安全区 + 主题 + 存档加载门
 │   ├── profiles.tsx           选择存档 / 排行榜 / 新建与密码
-│   ├── index.tsx              藏宝地图（含选关 / 外观弹层）
+│   ├── index.tsx              藏宝地图（含选幕 / 外观弹层）
 │   ├── play.tsx               限时答题
 │   ├── result.tsx             结算
 │   └── album.tsx              拼图收集册
@@ -49,9 +49,9 @@ src/
 ├── components/
 │   ├── icons.ts               26 个图标（从设计系统 SVG 自动生成）
 │   ├── ui.tsx                 Panel / Button / Keypad / PuzzleGrid / StarRow / Dots
-│   ├── map-board.tsx          藏宝地图（底图 + 六章航标）
+│   ├── map-board.tsx          藏宝地图（底图 + 六节航标）
 │   ├── sheet.tsx              Modal 版弹层 / 确认框
-│   ├── level-sheet.tsx        选关层
+│   ├── level-sheet.tsx        选幕层
 │   ├── theme-sheet.tsx        外观设置
 │   ├── puzzle-fly.tsx         拼图碎片飞入层
 │   └── pin-prompt.tsx         4 位 PIN 输入
@@ -111,14 +111,14 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 | ESLint (`expo lint`) | ✅ 0 problem |
 | `expo-doctor` | ✅ 20/20（上游发新补丁后另有一条 out of date 提示，见 [迭代记录](../docs/rn-迭代记录.md) §6.2） |
 | Web 构建 | ✅ `expo export --platform web`，6 条静态路由 |
-| 端到端 · 通关 | ✅ 地图 → 10 题全对 → 三星 → 拼图点亮 → 金币入账 |
+| 端到端 · 通关 | ✅ 地图 → 一幕 10 题全对 → 三星 → 拼图点亮 → 金币入账 |
 | 端到端 · 失败 / 超时 | ✅ 答错即失败、超时判未回答，均给出正确算式回顾 |
-| 端到端 · 章节集齐 | ✅ 第 6 关通过后 6/6 拼图 + 「藏宝图已集齐」 |
+| 端到端 · 一节拼图集齐 | ✅ 第 6 幕通过后 6/6 拼图 + 「藏宝图已集齐」 |
 | 拼图碎片飞入 | ✅ 首通时碎片沿 sin 弧线 380ms 飞入目标格，落位后点亮插画 |
 | 拼图 3×2 裁切 | ✅ 显式两行三列 + 宽度取整，iPad 横屏不再错位（收集册 / 结算同源） |
-| 选关 / 解锁 | ✅ 关卡解锁按「上一关已通过」，章节解锁按前章 6/6 |
+| 选幕 / 解锁 | ✅ 幕解锁按「上一幕已通过」，节解锁按前一节 6/6 |
 | 双主题 | ✅ 日间 / 夜间 / 跟随系统，选择写入存档 |
-| 弹层 | ✅ 选关、外观、离开确认、后台暂停恢复 |
+| 弹层 | ✅ 选幕、外观、离开确认、后台暂停恢复 |
 | 暂停语义 | ✅ 离开确认 / 切后台冻结本题计时与连击，返回后继续 |
 | 连击 | ✅ 连击窗口衰减（`dt·(7−combo)/6`）、断连音效、进度条、「连击 ×N」无障碍标签 |
 | 实体键盘（Web） | ✅ 数字 / Enter / 空格 / Backspace / Esc |
@@ -143,7 +143,7 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 
 - [ ] 错题本页面（`mastery` 已按存档记录，缺 UI）
 - [ ] 数据统计页面（存档已记录 `history` 流水，缺 UI）
-- [ ] 章节难度递进（目前六章共用同一套关卡参数，与 Web 版一致）
+- [ ] 节难度递进（目前六节共用同一套幕参数，与 Web 版一致）
 - [ ] App Store / Play 上架：`eas.json` + 商店素材
 - [ ] 真机性能与音频延迟验收（需 Expo Go 或 development build）
 
@@ -153,9 +153,9 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 |---|---|
 | ![夜间地图](../shots/rn/home-phone-night.png) | ![日间地图](../shots/rn/home-phone-day.png) |
 
-| 选关 | 答题 |
+| 选幕 | 答题 |
 |---|---|
-| ![选关](../shots/rn/level-sheet.png) | ![答题](../shots/rn/play-phone.png) |
+| ![选幕](../shots/rn/level-sheet.png) | ![答题](../shots/rn/play-phone.png) |
 
 | 选择存档（含排行榜） | 存档密码 |
 |---|---|
@@ -165,7 +165,7 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 |---|---|
 | ![结算](../shots/rn/result-success-phone.png) | ![飞入](../shots/rn/result-puzzle-fly.png) |
 
-| 拼图收集册 | 章节集齐 |
+| 拼图收集册 | 拼图集齐 |
 |---|---|
 | ![收集册](../shots/rn/album-phone.png) | ![集齐](../shots/rn/result-chapter-complete.png) |
 
