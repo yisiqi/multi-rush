@@ -12,8 +12,10 @@
 
 ## 快速开始
 
+> Node 版本需满足 Expo SDK 58 的要求：`^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0`。
+
 ```bash
-npm install
+npm ci                  # 首次按 package-lock.json 还原依赖
 npx expo start          # 扫码用 Expo Go 跑（iPhone/iPad 最快）
 npx expo start --web    # 浏览器
 npx tsc --noEmit        # 类型检查
@@ -21,7 +23,7 @@ npx expo lint           # 代码检查
 npx expo-doctor         # 依赖体检
 ```
 
-> 本机没有 Xcode，所以 iOS 真机验证请用 **Expo Go 扫码**。
+> 没有本地 Xcode 时，iOS 真机验证请用 **Expo Go 扫码**；需要独立安装包 / 上架时走 EAS。
 > Web 端可用 `npx expo export --platform web` 产出静态站点。
 >
 > 沙箱环境里 `~/.expo` 不可写时，用 `HOME="$PWD/.expo-home" npx expo ...` 绕开（目录已加进 `.gitignore`）。

@@ -59,6 +59,21 @@ tools/                  截图、响应式验收、静态预览脚本
 
 ## 开发
 
+### 新机器从零跑起来
+
+```bash
+# Web 版：零依赖，直接打开
+open index.html                 # 或双击 index.html
+
+# 原生版：Node 需满足 Expo SDK 58 的要求（22.13+ / 24.3+ / 26+）
+cd app
+npm ci                          # 按 package-lock.json 还原依赖
+npx expo start                  # Expo Go 扫码跑 iPhone / iPad
+```
+
+> 验收脚本 `tools/*.mjs` 需要本机装有 Google Chrome / Chromium（只用于开发自测，玩游戏本身不需要）。
+> 原生版真机构建 / 上架步骤见 [原生构建与真机验收](docs/原生构建与真机验收.md)。
+
 ```bash
 # 响应式 + 主题验收（四视口）
 node tools/responsive.mjs "file://$PWD/index.html?theme=day" /tmp/r-home
