@@ -40,8 +40,9 @@ src/
 ├── core/                    ← 框架无关，可直接单测
 │   ├── types.ts               数据类型（与 Web 版 schema 一致）
 │   ├── difficulty.ts          五档难度 + 出题算法（从 Web 版移植）
-│   ├── profiles.ts      多存档：冷启动选档、PIN 保护、排行榜
-│   ├── storage.ts            当前存档数据 + 成绩合并
+│   ├── storage.ts             当前存档数据 + 成绩合并
+│   ├── profiles.ts            多存档：冷启动选档 / PIN 保护 / 排行榜
+│   ├── sha256.ts              PIN 散列（纯 TS，无原生依赖）
 │   ├── audio.ts               expo-audio 音效引擎
 │   ├── haptics.ts             expo-haptics 触感反馈
 │   └── run.ts                 结算结果传递槽
@@ -52,8 +53,8 @@ src/
 │   ├── sheet.tsx              Modal 版弹层 / 确认框
 │   ├── level-sheet.tsx        选关层
 │   ├── theme-sheet.tsx        外观设置
+│   ├── puzzle-fly.tsx         拼图碎片飞入层
 │   └── pin-prompt.tsx         4 位 PIN 输入
-│   ├── sheet.tsx
 └── theme/
     ├── colors.ts              设计 token（从 CSS 变量自动抽取）
     ├── metrics.ts             间距 / 圆角 / 字号 / 断点
@@ -80,6 +81,8 @@ assets/
 | 弹层 | `<dialog>` | `Modal` + 遮罩（手机贴底 / 平板居中） |
 | 触感 | 无 | expo-haptics（确认 / 答对 / 奖励，跟声音开关联动） |
 | 减少动态效果 | `prefers-reduced-motion` | `AccessibilityInfo` + Web `matchMedia` |
+| 存档 | 单存档 localStorage | **多存档 + 4 位 PIN + 排行榜**（AsyncStorage） |
+| 冷启动 | 直接进地图 | 先进「选择存档」页，可「继续上次」 |
 
 ## 设计 token 是怎么迁过来的
 
@@ -99,12 +102,13 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 |---|---|
 | TypeScript | ✅ 0 error（`tsc --noEmit`） |
 | ESLint (`expo lint`) | ✅ 0 problem |
-| `expo-doctor` | ✅ 20/20 |
+| `expo-doctor` | ✅ 20/20（上游发新补丁后另有一条 out of date 提示，见 [迭代记录](../docs/rn-迭代记录.md) §6.2） |
 | Web 构建 | ✅ `expo export --platform web`，6 条静态路由 |
 | 端到端 · 通关 | ✅ 地图 → 10 题全对 → 三星 → 拼图点亮 → 金币入账 |
 | 端到端 · 失败 / 超时 | ✅ 答错即失败、超时判未回答，均给出正确算式回顾 |
 | 端到端 · 章节集齐 | ✅ 第 6 关通过后 6/6 拼图 + 「藏宝图已集齐」 |
 | 拼图碎片飞入 | ✅ 首通时碎片沿 sin 弧线 380ms 飞入目标格，落位后点亮插画 |
+| 拼图 3×2 裁切 | ✅ 显式两行三列 + 宽度取整，iPad 横屏不再错位（收集册 / 结算同源） |
 | 选关 / 解锁 | ✅ 关卡解锁按「上一关已通过」，章节解锁按前章 6/6 |
 | 双主题 | ✅ 日间 / 夜间 / 跟随系统，选择写入存档 |
 | 弹层 | ✅ 选关、外观、离开确认、后台暂停恢复 |
@@ -121,6 +125,12 @@ node ../tools/extract-design-tokens.mjs   # 脚本在仓库根 tools/
 | 五种视口 | ✅ 390×844 / 430×932 / 834×1112 / 932×430 / 1440×900，无溢出、无第三列换行 |
 | 减少动态效果 | ✅ 跳过入场等待与位移动画 |
 | 控制台错误 | ✅ 无 |
+
+## 文档
+
+- [RN 迭代记录](../docs/rn-迭代记录.md) — 需求变更、设计决策、验收清单
+- [原生构建与真机验收](../docs/原生构建与真机验收.md) — 签名、构建、安装与排错
+- [React 跨平台方案](../docs/react-跨平台方案.md) — 选型与复用率结论
 
 ## 待办
 

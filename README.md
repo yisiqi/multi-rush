@@ -42,12 +42,13 @@ src/                    引擎与 UI
   audio.js              音效引擎
   fx.js                 粒子层
   game.css              运行期补充样式
+app/                    React Native 原生版（Expo，独立 npm 工程）
 skin/                   藏宝群岛设计系统（CSS + 插画 + 图标）
 assets/audio/           音效素材（Tower Bloxx 原版转码）
 design/                 设计交付物：交互原型、效果图、动效手册
 docs/                   策划案、激励系统研究、重构说明
 legacy/                 v0.1 / v0.2 旧界面存档
-tools/                  截图与响应式验收脚本
+tools/                  截图、响应式验收、静态预览脚本
 ```
 
 ## 开发
@@ -67,6 +68,8 @@ node tools/responsive.mjs "file://$PWD/index.html?theme=night" /tmp/r-play --js=
 - [策划案](docs/策划案-v0.1.md) — 玩法结构、难度模型、计时系统、技术方案
 - [激励系统研究](docs/激励系统研究.md) — Tower Bloxx 音效解剖与移植方案
 - [v0.3 重构说明](docs/v0.3-重构说明.md) — 设计系统接入记录
+- [RN 迭代记录](docs/rn-迭代记录.md) — 原生版需求变更、设计决策、验收记录
+- [原生构建与真机验收](docs/原生构建与真机验收.md) — Expo Go / Xcode 签名 / devicectl 安装与排错
 - [设计交接](design/HANDOFF.md) — 响应式规则、外观状态、动效时序
 
 ## 原生版进度
@@ -75,7 +78,9 @@ node tools/responsive.mjs "file://$PWD/index.html?theme=night" /tmp/r-play --js=
 难度模型、每题独立倒计时、显式确认、星级、拼图、金币、掌握度全部复用。
 原生版额外支持**多存档**（每个玩家一份进度，可设 4 位密码，进入前有排行榜）。
 
-验收记录与待办见 [app/README.md](app/README.md)；路线决策与缺口补齐记录见
+验收记录与待办见 [app/README.md](app/README.md)；每一轮改动的来龙去脉见
+[RN 迭代记录](docs/rn-迭代记录.md)；装到真机的完整步骤见
+[原生构建与真机验收](docs/原生构建与真机验收.md)；路线决策见
 [React 跨平台方案](docs/react-跨平台方案.md)。
 
 ## 待办
