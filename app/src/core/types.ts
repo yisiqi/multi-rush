@@ -1,4 +1,4 @@
-import type { ActScore, DifficultyProfile, MasteryEntry } from '../../../config/gameplay'
+import type { ActScore, DifficultyProfile, MasteryEntry, Operation } from '../../../config/gameplay'
 
 /** 核心数据类型 —— 与 Web 版保持一致的存档 schema */
 
@@ -16,6 +16,7 @@ export interface LevelConfig {
 
 export interface Chapter {
   id: number
+  worldId: number
   name: string
   /** 素材文件名（不含扩展名） */
   slug: string
@@ -25,6 +26,7 @@ export interface Chapter {
 export interface Attempt {
   a: number
   b: number
+  operation: Operation
   answer: number
   userAnswer: number | null
   correct: boolean
@@ -86,5 +88,7 @@ export interface RunResult extends ActScore {
   fastest: number
   first: boolean
   pair: [number, number]
+  operation: Operation
+  answer: number
   entry: number | null
 }

@@ -289,7 +289,6 @@ export default function PlayScreen() {
       }
       if (!pausedByApp.current && !finished.current) {
         pausedByApp.current = true
-        SFX.stopHit()
         pauseClock()
         setAppPaused(true)
       }
@@ -425,6 +424,8 @@ export default function PlayScreen() {
       fastest,
       first,
       pair: [last?.a ?? lastQ.a, last?.b ?? lastQ.b],
+      operation: last?.operation ?? lastQ.operation,
+      answer: last?.answer ?? lastQ.answer,
       entry: last?.userAnswer ?? null,
     }
 
@@ -459,10 +460,12 @@ export default function PlayScreen() {
     setRhythm(nextRhythm)
     const effect = grade && R.hitFeedback(grade, nextRhythm)
     setHit(effect)
+    if (effect) SFX.playRhythm(effect)
 
     attempts.current.push({
       a: question.a,
       b: question.b,
+      operation: question.operation,
       answer: question.answer,
       userAnswer: value,
       correct,
@@ -474,10 +477,9 @@ export default function PlayScreen() {
       commitTime: totalTime - lastKey,
       tier: question.tier,
     })
-    Save.recordAnswer(question.a, question.b, correct, totalTime)
+    Save.recordAnswer(question, correct, totalTime, limitMs)
 
     if (effect) {
-      SFX.playRhythm(effect)
       Hapt.hit(effect.kind)
       const lastQuestion = index + 1 >= questions.length
       const delay = reduced ? G.timing.feedback.reduced.correctNextMs : G.timing.feedback.correctNextMs
@@ -517,6 +519,7 @@ export default function PlayScreen() {
     attempts.current.push({
       a: question.a,
       b: question.b,
+      operation: question.operation,
       answer: question.answer,
       userAnswer: null,
       correct: false,
@@ -528,7 +531,7 @@ export default function PlayScreen() {
       commitTime: 0,
       tier: question.tier,
     })
-    Save.recordAnswer(question.a, question.b, false, limitMs)
+    Save.recordAnswer(question, false, limitMs, limitMs)
 
     setHit(null)
     SFX.stopHit()
@@ -628,6 +631,7 @@ export default function PlayScreen() {
 
   const failed = phase === 'wrong' || phase === 'timeout'
   const activeHit = phase === 'correct' ? hit : null
+  const dividing = question.operation === 'divide'
   const answerColor = activeHit?.ink ?? (failed ? colors.warn : colors.teal)
   const feedback = failed
     ? `${phase === 'timeout' ? '时间到 · ' : ''}正确答案是 ${question.answer}`
@@ -718,7 +722,7 @@ export default function PlayScreen() {
           >
             <View style={{ flex: wide ? 1.12 : undefined }}>
               <View
-                accessibilityLabel={`${question.a} 乘以 ${question.b} 等于多少`}
+                accessibilityLabel={`${question.a} ${dividing ? '除以' : '乘以'} ${question.b} 等于多少`}
                 style={{
                   flex: roomy ? 1 : undefined,
                   minHeight: roomy ? 300 : compact ? 108 : 190,
@@ -751,7 +755,7 @@ export default function PlayScreen() {
                   >
                     {question.a}
                   </Text>
-                  <Text style={[styles.operator, compact && styles.operatorCompact, roomy && { fontSize: 46 }, { color: colors.teal }]}>×</Text>
+                  <Text style={[styles.operator, compact && styles.operatorCompact, roomy && { fontSize: 46 }, { color: colors.teal }]}>{dividing ? '÷' : '×'}</Text>
                   <Text
                     style={[
                       styles.operand,

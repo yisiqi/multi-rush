@@ -111,12 +111,11 @@
       return R.levelsPerChapter;
     },
 
-    recordAnswer(a, b, correct, totalTime) {
-      const pair = R.pairKey(a, b);
-      const question = R.questionKey(a, b);
+    recordAnswer({ a, b, key, operation }, correct, totalTime, limitMs) {
+      const question = R.questionKey(a, b, operation);
       const { mastery, questionDifficulty } = this.data;
-      mastery[pair] = R.nextMasteryEntry(mastery[pair], correct, totalTime);
-      questionDifficulty[question] = R.nextQuestionDifficulty(questionDifficulty[question], correct, totalTime);
+      mastery[key] = R.nextMasteryEntry(mastery[key], correct, totalTime);
+      questionDifficulty[question] = R.nextQuestionDifficulty(questionDifficulty[question], correct, totalTime, limitMs);
       this.save();
     },
   };
@@ -385,6 +384,7 @@
 
     /* ---------------------------------------------------------- 开始 */
     start(ch, lv) {
+      UI.mapWorld = null;
       this.ch = ch;
       this.lv = lv;
       this.level = R.levelForSection(ch, lv);
@@ -491,14 +491,12 @@
       this.rhythm = R.rhythmHit(this.rhythm, grade);
 
       this.attempts.push({
-        a: q.a, b: q.b, answer: q.answer,
+        a: q.a, b: q.b, answer: q.answer, operation: q.operation,
         userAnswer: value, correct, timeout: false,
         remainMs: this.qRemainMs,
         ...timing,
         tier: q.tier,
       });
-      Save.recordAnswer(q.a, q.b, correct, timing.totalTime);
-
       UI.lockPanel();
       UI.updateRhythm();
 
@@ -526,6 +524,7 @@
           reduced() ? G.timing.feedback.reduced.wrongFinishMs : G.timing.feedback.wrongFinishMs,
         );
       }
+      Save.recordAnswer(q, correct, timing.totalTime, this.qLimitMs);
     },
 
     /* ---------------------------------------------------------- 超时 */
@@ -538,7 +537,7 @@
       const q = this.questions[this.index];
 
       this.attempts.push({
-        a: q.a, b: q.b, answer: q.answer,
+        a: q.a, b: q.b, answer: q.answer, operation: q.operation,
         userAnswer: null, correct: false, timeout: true,
         remainMs: 0,
         totalTime: this.qLimitMs,
@@ -547,7 +546,7 @@
         commitTime: 0,
         tier: q.tier,
       });
-      Save.recordAnswer(q.a, q.b, false, this.qLimitMs);
+      Save.recordAnswer(q, false, this.qLimitMs, this.qLimitMs);
 
       UI.lockPanel();
       UI.setAnswerState('timeout', q.answer);
@@ -631,6 +630,8 @@
         fastest,
         first,
         pair: [last.a ?? 0, last.b ?? 0],
+        operation: last.operation,
+        answer: last.answer,
         entry: last.userAnswer ?? null,
       };
 
@@ -713,7 +714,9 @@
       const curLevel = Save.currentLevel(cur);
       const ch = CHAPTERS[cur - 1];
 
-      const nodes = CHAPTERS.map((c, i) => {
+      const worldId = Math.min(this.mapWorld ?? ch.worldId, ch.worldId);
+      const world = G.board.worlds[worldId - 1];
+      const nodes = CHAPTERS.filter(c => c.worldId === worldId).map((c, i) => {
         const unlocked = Save.chapterUnlocked(c.id);
         const isCurrent = c.id === cur;
         const cleared = Save.chapterCleared(c.id);
@@ -723,7 +726,7 @@
 
         const medal = isCurrent
           ? `<img src="skin/assets/icons/compass.svg" alt="">`
-          : `<img src="${this.art(i)}" alt="">` +
+          : `<img src="${this.art(c.id - 1)}" alt="">` +
             (unlocked ? '' : `<i class="seal">${this.icon('lock')}</i>`);
 
         const label = isCurrent
@@ -742,8 +745,12 @@
         <div class="world-inventory">${this.inventory()}</div>
         <div class="game-title">
           <p>ＭＵＬＴＩＲＵＳＨ</p>
-          <h1>乘法竞速赛</h1>
-          <span>第一章 · 藏宝群岛</span>
+          <h1>${worldId >= G.difficulty.division.startWorld ? '乘除竞速赛' : '乘法竞速赛'}</h1>
+          <div class="chapter-navigation">
+            ${worldId > 1 ? `<button data-action="map-world" data-world="${worldId - 1}" aria-label="上一章地图">‹</button>` : ''}
+            <span>${world.title}</span>
+            ${worldId < ch.worldId ? `<button data-action="map-world" data-world="${worldId + 1}" aria-label="下一章地图">›</button>` : ''}
+          </div>
         </div>
         <div class="waypoints">${nodes}</div>
         <div class="expedition">
@@ -765,6 +772,7 @@
       const g = Game;
       const ch = CHAPTERS[g.ch - 1];
       const q = g.questions[g.index];
+      const dividing = q.operation === 'divide';
       const count = g.level.n;
       const limit = g.level.qTime;
       const score = g.rhythm.answerCoins + g.rhythm.comboCoins;
@@ -796,8 +804,8 @@
           <div class="time-track" data-grade="perfect" aria-hidden="true"><i style="transform:scaleX(1)"></i></div>
           <div class="play-body">
             <div class="problem">
-              <h1 class="equation" aria-label="${q.a} 乘以 ${q.b} 等于多少">
-                <span>${q.a}</span><span class="operator">×</span><span>${q.b}</span><span class="operator">=</span><span class="qm">?</span>
+              <h1 class="equation" aria-label="${q.a} ${dividing ? '除以' : '乘以'} ${q.b} 等于多少">
+                <span>${q.a}</span><span class="operator">${dividing ? '÷' : '×'}</span><span>${q.b}</span><span class="operator">=</span><span class="qm">?</span>
               </h1>
               <output class="answer" aria-label="已输入答案"></output>
               <div class="feedback-line" role="status">输入答案，点确认</div>
@@ -862,7 +870,7 @@
            </div>`
         : `<div class="reward-top"><h2 class="reward-title">这题的正确答案</h2></div>
            <div class="review">
-             <strong>${r.pair[0]} × ${r.pair[1]} = <b>${r.pair[0] * r.pair[1]}</b></strong>
+             <strong>${r.pair[0]} ${r.operation === 'divide' ? '÷' : '×'} ${r.pair[1]} = <b>${r.answer}</b></strong>
              <p>${missed ? '你的作答：未提交' : `你输入了 ${r.entry}`}</p>
            </div>`;
 
@@ -892,11 +900,11 @@
 
     /* ---------------------------------------------------------- 收集册 */
     album() {
-      const cards = CHAPTERS.map((c, i) => {
+      const cards = CHAPTERS.map((c) => {
         const owned = Save.chapterCleared(c.id);
         return `<article class="album-card panel" data-chapter="${c.id}">
           ${this.puzzle(c.id, owned)}
-          <div class="caption"><b>${c.name}</b><small>${owned === R.piecesPerChapter ? '已集齐' : owned + ' / ' + R.piecesPerChapter}</small></div>
+          <div class="caption"><b>${c.name}</b><small>第 ${c.worldId} 章 · ${owned === R.piecesPerChapter ? '已集齐' : owned + ' / ' + R.piecesPerChapter}</small></div>
         </article>`;
       }).join('');
 
@@ -1158,6 +1166,12 @@
    * ══════════════════════════════════════════════════════════════════ */
   const actions = {
     close: () => closeDialog(),
+    'map-world': (el) => {
+      const worldId = Number(el.dataset.world);
+      if (!G.board.worlds[worldId - 1] || !Save.chapterUnlocked(R.sectionStart(worldId))) return;
+      UI.mapWorld = worldId;
+      UI.show('home', { focus: false });
+    },
 
     levels: (el) => UI.showLevels(Number(el.dataset.chapter || Save.currentChapter())),
 

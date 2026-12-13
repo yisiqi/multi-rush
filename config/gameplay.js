@@ -35,9 +35,9 @@
     /* ── 版本与本文件自身的信息 ───────────────────────────────────────── */
     meta: {
       /** 配置结构版本：字段增删改时 +1，方便存档/工具判断兼容性 */
-      schema: 5,
+      schema: 6,
       /** 最近一次调参日期（YYYY-MM-DD） */
-      updatedAt: '2026-12-12',
+      updatedAt: '2026-12-13',
     },
 
     /* ── 存档 ─────────────────────────────────────────────────────────── */
@@ -72,7 +72,7 @@
       /** 答案最多几位数字：81 → 2 位 */
       answerMaxDigits: 2,
       /**
-       * 六节藏宝群岛（当前 1 章「藏宝群岛」下的 6 节；字段名 chapters 为历史命名）。
+       * 第一章的六节以及后续章节复用的地图位置与插画。
        * id 从 1 连续编号；slug 对应 skin/assets/chapters/*.svg；
        * emoji / c1 / c2 仅 Web 版主题使用，原生版忽略。
        * 节数、总拼图数、总幕数都由本数组长度 + levels 长度派生。
@@ -84,6 +84,11 @@
         { id: 4, name: '丛林图腾', emoji: '🗿', slug: '04-jungle', c1: '#14432c', c2: '#4ade80', poem: '藤蔓缠绕，古老的低语' },
         { id: 5, name: '火山熔炉', emoji: '🌋', slug: '05-volcano', c1: '#5c1010', c2: '#fb7185', poem: '烈焰之中，锻造者未眠' },
         { id: 6, name: '极地冰川', emoji: '❄️', slug: '06-glacier', c1: '#123a5c', c2: '#7dd3fc', poem: '极光尽头，时间被冻结' },
+      ],
+      worlds: [
+        { id: 1, title: '第一章 · 藏宝群岛' },
+        { id: 2, title: '第二章 · 乘法远航', sections: ['星海航线', '珊瑚海沟', '流沙遗迹', '密林回廊', '烈焰之门', '冰原航标'] },
+        { id: 3, title: '第三章 · 除法秘境', sections: ['星辰分阵', '潮汐之钥', '金砂石门', '藤桥迷径', '熔岩秘库', '极光之塔'] },
       ],
     },
 
@@ -168,6 +173,25 @@
         [0.47],                                                 // 9×9
       ],
       reversedMultiplier: 1.08,
+      division: {
+        startWorld: 3,
+        firstShare: 0.20,
+        lastShare: 0.50,
+        introDist: [0.40, 0.42, 0.18, 0, 0],
+        // 每行为同一除数，列按商 1～9 排列。两个方向保留各自的系数。
+        baseByDivisor: [
+          [0.19, 0.26, 0.28, 0.29, 0.27, 0.33, 0.34, 0.35, 0.36],
+          [0.27, 0.48, 0.52, 0.58, 0.50, 0.66, 0.83, 0.77, 0.85],
+          [0.29, 0.53, 0.59, 0.77, 0.74, 1.22, 1.52, 1.62, 1.43],
+          [0.30, 0.57, 0.82, 0.64, 0.75, 1.45, 1.70, 1.61, 1.78],
+          [0.28, 0.45, 0.68, 0.69, 0.57, 0.80, 0.97, 0.88, 1.02],
+          [0.34, 0.72, 1.32, 1.40, 0.93, 0.84, 2.19, 2.32, 2.51],
+          [0.35, 0.79, 1.48, 1.74, 1.03, 2.26, 0.88, 3.08, 2.58],
+          [0.36, 0.86, 1.64, 1.70, 0.92, 2.45, 3.18, 0.85, 3.02],
+          [0.37, 0.88, 1.38, 1.83, 1.08, 2.56, 2.66, 3.14, 0.65],
+        ],
+        tierBounds: [0.40, 0.90, 1.85, 2.75],
+      },
 
       /** 逐题修正范围为基础系数的 0.5~3 倍。速度阈值与评分共用。 */
       adaptive: {
@@ -197,6 +221,11 @@
         4: { first: 5.2, last: 3.95 },
         5: { first: 4.2, last: 3.0 },
         6: { first: 3.3, last: 2.4 },
+      },
+      // 跨章先放缓节奏，新题型逐节提速。每对数值为一节首幕与末幕的时限。
+      worldLimits: {
+        2: [[3.95, 3.35], [3.60, 3.10], [3.40, 2.90], [3.20, 2.72], [3.00, 2.55], [2.80, 2.40]],
+        3: [[5.25, 4.55], [4.80, 4.04], [4.32, 3.70], [3.95, 3.35], [3.60, 2.95], [3.20, 2.40]],
       },
 
       /** 题目入场 → 可作答的延迟（入场动画期间不计时、忽略输入） */
@@ -319,13 +348,33 @@
 
   /** 知识点归一化键：a×b 与 b×a 视为同一个知识点 */
   const pairKey = (a, b) => `${Math.min(a, b)}x${Math.max(a, b)}`;
-  const questionKey = (a, b) => `${a}x${b}`;
+  const questionKey = (a, b, operation) => `${a}${operation === 'divide' ? 'd' : 'x'}${b}`;
+
+  const sectionTemplates = config.board.chapters;
+  config.board.chapters = config.board.worlds.flatMap((world, index) =>
+    sectionTemplates.map((section, slot) => ({
+      ...section,
+      id: index * sectionTemplates.length + slot + 1,
+      worldId: world.id,
+      name: world.sections?.[slot] ?? section.name,
+    })),
+  );
 
   /** 知识点 → 档位 */
   const TIER_OF = new Map();
   config.tiers.forEach((tier) => {
     tier.pairs.forEach(([a, b]) => TIER_OF.set(pairKey(a, b), tier));
   });
+  const division = config.difficulty.division;
+  const divisionTiers = config.tiers.map(() => []);
+  for (let b = config.board.minFactor; b <= config.board.maxFactor; b++) {
+    for (let answer = config.board.minFactor; answer <= config.board.maxFactor; answer++) {
+      const a = b * answer;
+      const base = division.baseByDivisor[b - config.board.minFactor][answer - config.board.minFactor];
+      const tier = division.tierBounds.filter(bound => base >= bound).length;
+      divisionTiers[tier].push({ a, b, answer, key: questionKey(a, b, 'divide'), tier, operation: 'divide' });
+    }
+  }
 
   function adjustmentOf(value) {
     const { minAdjustment, maxAdjustment } = config.difficulty.adaptive;
@@ -352,6 +401,27 @@
       picked.push(pool.splice(index, 1)[0].item);
     }
     return picked;
+  }
+
+  function pickByTier(n, dist, pools, inRange, weight) {
+    const chosen = new Set();
+    const available = (items) => items.filter(item => !chosen.has(item));
+    for (const [tier, count] of allocCounts(n, dist).entries()) {
+      if (!count) continue;
+      const pool = available(pools[tier]);
+      for (const distance of config.difficulty.borrowDistances) {
+        for (const neighbor of [tier - distance, tier + distance]) {
+          if (pool.length < count && pools[neighbor]) pool.push(...available(pools[neighbor]));
+        }
+      }
+      for (const item of weightedSample(pool, weight, count)) chosen.add(item);
+    }
+    for (const source of [pools, inRange]) {
+      const remaining = n - chosen.size;
+      if (remaining <= 0) break;
+      for (const item of weightedSample(available(source.flat()), weight, remaining)) chosen.add(item);
+    }
+    return [...chosen];
   }
 
   // 命中提示位于答案下方，可跨题显示，独立于输入锁和倒计时。
@@ -417,19 +487,25 @@
 
     /* ── 难度 ─────────────────────────────────────────────────────────── */
     levelForSection(sectionId, levelId) {
-      const lastSection = rules.chapterCount - 1;
+      const lastSection = sectionTemplates.length - 1;
       const lastLevel = rules.levelsPerChapter - 1;
-      const sectionIndex = clamp((Math.trunc(sectionId) || 1) - 1, 0, lastSection);
+      const section = config.board.chapters[clamp((Math.trunc(sectionId) || 1) - 1, 0, rules.chapterCount - 1)];
+      const sectionIndex = (section.id - 1) % sectionTemplates.length;
       const levelIndex = clamp((Math.trunc(levelId) || 1) - 1, 0, lastLevel);
       const { sectionStep } = config.difficulty;
       const actProgress = lastLevel ? levelIndex / lastLevel : 0;
       const span = lastSection * sectionStep + 1;
-      const position = lastLevel * ((sectionIndex * sectionStep + actProgress) / span);
+      const progress = (sectionIndex * sectionStep + actProgress) / span;
+      const startAnchor = section.worldId === 1 ? 0 : 3;
+      const position = startAnchor + (lastLevel - startAnchor) * progress;
       const index = Math.floor(position);
       const lower = config.levels[index];
       const upper = config.levels[Math.min(index + 1, lastLevel)];
       const mix = (a, b) => a + (b - a) * (position - index);
-      const limits = config.timing.sectionLimits[sectionIndex + 1];
+      const chapterLimits = config.timing.worldLimits[section.worldId]?.[sectionIndex];
+      const limits = chapterLimits
+        ? { first: chapterLimits[0], last: chapterLimits[1] }
+        : config.timing.sectionLimits[sectionIndex + 1];
       const qTime = limits
         ? limits.first + (limits.last - limits.first) * actProgress
         : mix(lower.qTime, upper.qTime);
@@ -440,21 +516,31 @@
         qTime: Math.round(qTime * 100) / 100,
         range: Math.round(mix(lower.range, upper.range)),
         dist: lower.dist.map((share, tier) => mix(share, upper.dist[tier])),
+        divisionShare: section.worldId >= division.startWorld
+          ? division.firstShare + (division.lastShare - division.firstShare) * progress
+          : 0,
+        divisionProgress: progress,
       };
     },
     pairKey,
     questionKey,
+    sectionStart(worldId) {
+      return (worldId - 1) * sectionTemplates.length + 1;
+    },
     /** 知识点档位（找不到返回 null） */
     tierOf(a, b) {
       return TIER_OF.get(pairKey(a, b)) || null;
     },
-    baseDifficulty(a, b) {
+    baseDifficulty(a, b, operation) {
+      if (operation === 'divide') {
+        return division.baseByDivisor[b - config.board.minFactor]?.[a / b - config.board.minFactor] ?? 1;
+      }
       const row = Math.min(a, b) - config.board.minFactor;
       const base = config.difficulty.baseByPair[row]?.[Math.abs(a - b)] ?? 1;
       return a > b ? base * config.difficulty.reversedMultiplier : base;
     },
-    weightOf(a, b, progress) {
-      return rules.baseDifficulty(a, b) * (1 + adjustmentOf(progress?.adjustment));
+    weightOf(a, b, progress, operation) {
+      return rules.baseDifficulty(a, b, operation) * (1 + adjustmentOf(progress?.adjustment));
     },
     /** 旧记录合并了正倒序，两种题型继承同一个起点，后续分别更新。 */
     migrateQuestionDifficulty(mastery) {
@@ -471,7 +557,7 @@
       }
       return progress;
     },
-    nextQuestionDifficulty(previous, isCorrect, elapsedMs) {
+    nextQuestionDifficulty(previous, isCorrect, elapsedMs, limitMs = Infinity) {
       const { wrong, correct, slow } = config.difficulty.adaptive;
       const adjustment = adjustmentOf(previous?.adjustment);
       if (!isCorrect) {
@@ -481,7 +567,8 @@
       }
 
       const { perfect, normal } = config.scoring.grades;
-      const isSlow = elapsedMs > normal.maxMs;
+      const slowThreshold = Math.max(perfect.maxMs, Math.min(normal.maxMs, limitMs * 0.88));
+      const isSlow = elapsedMs > slowThreshold;
       const slowStreak = isSlow ? Math.min((previous?.slowStreak ?? 0) + 1, slow.maxStreak) : 0;
       const recovery = isSlow ? correct.slow : elapsedMs <= perfect.maxMs ? correct.fast : correct.normal;
       const slowPenalty = slowStreak >= slow.minStreak ? (slowStreak - slow.minStreak + 1) * slow.step : 0;
@@ -497,43 +584,16 @@
     },
 
     generateQuestions(level, progress = {}, { curve, focus } = {}) {
-      const counts = allocCounts(level.n, rules.curveDist(level, curve));
+      const dist = rules.curveDist(level, curve);
+      const divisionCount = Math.round(level.n * (level.divisionShare ?? 0));
       const inRange = config.tiers.map((tier) => tier.pairs.filter(([, b]) => b <= level.range));
       const pools = focus?.length
         ? inRange.map((pairs) => pairs.filter(([a, b]) => focus.includes(a) || focus.includes(b)))
         : inRange;
-      const chosen = new Set();
       const weight = (a, b) => rules.weightOf(a, b, progress[questionKey(a, b)]);
       // 正倒序共享一个知识点的名额，避免两个方向挤掉平方题。
       const pairWeight = ([a, b]) => (weight(a, b) + weight(b, a)) / 2;
-      const available = (pairs) => pairs.filter((pair) => !chosen.has(pair));
-
-      for (const [tier, count] of counts.entries()) {
-        if (!count) continue;
-        const pool = available(pools[tier]);
-        for (const distance of config.difficulty.borrowDistances) {
-          if (pool.length >= count) break;
-          for (const neighbor of [tier - distance, tier + distance]) {
-            if (pool.length >= count) break;
-            if (pools[neighbor]) pool.push(...available(pools[neighbor]));
-          }
-        }
-        for (const pair of weightedSample(pool, pairWeight, count)) chosen.add(pair);
-      }
-
-      // 先尽用专项池，再用本幕范围内的其他题补齐。
-      for (const source of [pools, inRange]) {
-        const remaining = level.n - chosen.size;
-        if (remaining <= 0) break;
-        for (const pair of weightedSample(available(source.flat()), pairWeight, remaining)) chosen.add(pair);
-      }
-
-      const shuffled = [...chosen];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-      }
-      return shuffled.map(([a, b]) => {
+      const questions = pickByTier(level.n - divisionCount, dist, pools, inRange, pairWeight).map(([a, b]) => {
         const forward = weight(a, b);
         const reverse = weight(b, a);
         const flip = a !== b && Math.random() * (forward + reverse) >= forward;
@@ -543,8 +603,25 @@
           answer: a * b,
           key: pairKey(a, b),
           tier: rules.tierOf(a, b).id,
+          operation: 'multiply',
         };
       });
+      if (divisionCount) {
+        const divisionInRange = divisionTiers.map(tier => tier.filter(q => q.b <= level.range && q.answer <= level.range));
+        const divisionPools = focus?.length
+          ? divisionInRange.map(tier => tier.filter(q => focus.includes(q.b) || focus.includes(q.answer)))
+          : divisionInRange;
+        const stage = level.divisionProgress ?? 0;
+        const divisionDist = division.introDist.map((share, i) => share + (dist[i] - share) * stage);
+        const divisionWeight = q => rules.weightOf(q.a, q.b, progress[q.key], q.operation);
+        questions.push(...pickByTier(divisionCount, divisionDist, divisionPools, divisionInRange, divisionWeight)
+          .map(question => ({ ...question })));
+      }
+      for (let i = questions.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [questions[i], questions[j]] = [questions[j], questions[i]];
+      }
+      return questions;
     },
 
     /* ── 评价 ─────────────────────────────────────────────────────────── */

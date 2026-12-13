@@ -14,6 +14,7 @@
  */
 export interface ChapterConfig {
   id: number
+  worldId: number
   name: string
   emoji: string
   slug: string
@@ -35,6 +36,8 @@ export interface LevelConfigShape {
   qTime: number
   range: number
   dist: number[]
+  divisionShare?: number
+  divisionProgress?: number
 }
 
 export interface StorageConfig {
@@ -57,6 +60,7 @@ export interface BoardConfig {
   maxFactor: number
   answerMaxDigits: number
   chapters: ChapterConfig[]
+  worlds: { id: number; title: string; sections?: string[] }[]
 }
 
 export interface PuzzleConfig {
@@ -69,6 +73,14 @@ export interface PuzzleConfig {
 export interface DifficultyConfig {
   baseByPair: number[][]
   reversedMultiplier: number
+  division: {
+    startWorld: number
+    firstShare: number
+    lastShare: number
+    introDist: number[]
+    baseByDivisor: number[][]
+    tierBounds: number[]
+  }
   adaptive: {
     minAdjustment: number
     maxAdjustment: number
@@ -88,6 +100,7 @@ export interface QuestionDifficulty {
 }
 
 export type DifficultyProfile = Record<string, QuestionDifficulty>
+export type Operation = 'multiply' | 'divide'
 
 export interface MasteryEntry {
   seen: number
@@ -98,10 +111,11 @@ export interface MasteryEntry {
 }
 
 export interface GeneratedQuestion {
+  operation: Operation
   a: number
   b: number
   answer: number
-  /** 归一化知识点键，如 "7x8" */
+  /** 乘法按知识点归一化，除法按题面记录，如 "7x8" 或 "56d7" */
   key: string
   tier: number
 }
@@ -113,6 +127,7 @@ export interface GenerateOptions {
 
 export interface TimingConfig {
   sectionLimits: Partial<Record<number, { first: number; last: number }>>
+  worldLimits: Partial<Record<number, [number, number][]>>
   entryMs: number
   warning: {
     urgentRatio: number
@@ -246,13 +261,14 @@ export interface GameplayRules {
   isUrgent(remainRatio: number): boolean
 
   levelForSection(sectionId: number, levelId: number): LevelConfigShape
+  sectionStart(worldId: number): number
   pairKey(a: number, b: number): string
-  questionKey(a: number, b: number): string
+  questionKey(a: number, b: number, operation?: Operation): string
   tierOf(a: number, b: number): TierConfig | null
-  baseDifficulty(a: number, b: number): number
-  weightOf(a: number, b: number, progress?: QuestionDifficulty): number
+  baseDifficulty(a: number, b: number, operation?: Operation): number
+  weightOf(a: number, b: number, progress?: QuestionDifficulty, operation?: Operation): number
   migrateQuestionDifficulty(mastery?: Record<string, MasteryEntry> | null): DifficultyProfile
-  nextQuestionDifficulty(previous: QuestionDifficulty | undefined, correct: boolean, elapsedMs: number): QuestionDifficulty
+  nextQuestionDifficulty(previous: QuestionDifficulty | undefined, correct: boolean, elapsedMs: number, limitMs?: number): QuestionDifficulty
   curveDist(level: { dist: number[] }, curve?: number | null): number[]
   generateQuestions(level: LevelConfigShape, progress?: DifficultyProfile, options?: GenerateOptions): GeneratedQuestion[]
 

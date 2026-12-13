@@ -9,7 +9,8 @@
  */
 import type { HitFeedback } from '../../../config/gameplay'
 import { Asset } from 'expo-asset'
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio'
+import { createAudioPlayer, setAudioModeAsync, setIsAudioActiveAsync, type AudioPlayer } from 'expo-audio'
+import { Platform } from 'react-native'
 
 /** 必须在模块顶层静态声明，Metro 才能解析资源 */
 const SOURCES = {
@@ -46,9 +47,13 @@ const pool = new Map<SfxId, AudioPlayer>()
 const resolved = new Map<SfxId, { uri: string }>()
 let enabled = true
 let volume = 0.75
-let modeReady = false
-let preloadStarted = false
+let audioMode: Promise<void> | undefined
+let prewarmed: Promise<void> | undefined
+let foreground = true
+const loading = new Map<SfxId, Promise<void>>()
 const lastPlayed = new Map<SfxId, number>()
+const playRequests = new Map<SfxId, object>()
+const played = new Set<SfxId>()
 
 const WARM_IDS = Object.keys(SOURCES).map((key) => (Number(key) || key) as SfxId)
 const activeHits = new Set<SfxId>()
@@ -60,26 +65,48 @@ function sourceOf(id: SfxId) {
 function ensurePlayer(id: SfxId) {
   const cached = pool.get(id)
   if (cached) return cached
-  const player = createAudioPlayer(sourceOf(id))
+  const player = createAudioPlayer(sourceOf(id), {
+    keepAudioSessionActive: Platform.OS === 'ios',
+  })
   pool.set(id, player)
   return player
 }
 
-/** 把打包进 App 的音频解析成绝对路径，并预热常用音效，降低第一次点击的延迟 */
-async function warmup() {
-  if (preloadStarted) return
-  preloadStarted = true
-  await Promise.all(WARM_IDS.map(async (id) => {
+/** 同一个资源的下载与初始化由预热和首播共用。 */
+function prepare(id: SfxId) {
+  const pending = loading.get(id)
+  if (pending) return pending
+  const task = (async () => {
     try {
       const asset = Asset.fromModule(SOURCES[id])
       if (!asset.localUri) await asset.downloadAsync()
       const uri = asset.localUri ?? asset.uri
       if (uri) resolved.set(id, { uri })
-      ensurePlayer(id)
     } catch {
-      // 预热失败时由首次播放使用默认资源路径。
+      // 解析失败时仍可由播放器直接加载打包资源。
     }
-  }))
+  })()
+  loading.set(id, task)
+  return task
+}
+
+function configureAudio() {
+  audioMode ??= setAudioModeAsync({
+    playsInSilentMode: true,
+    interruptionMode: 'mixWithOthers',
+  }).then(() => {
+    if (Platform.OS === 'ios' && foreground && enabled) return setIsAudioActiveAsync(true)
+  }).catch(() => {})
+  return audioMode
+}
+
+function pause(id: SfxId) {
+  playRequests.delete(id)
+  try {
+    pool.get(id)?.pause()
+  } catch {
+    // 系统可能正在中断或重置音频服务。
+  }
 }
 
 export const SFX = {
@@ -94,12 +121,33 @@ export const SFX = {
     WRONG: 'wrong',
   } as const,
 
-  async init() {
-    if (modeReady) return
-    modeReady = true
-    // 静音键打开时也要能出声（儿童游戏需要）
-    await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {})
-    warmup()
+  init() {
+    prewarmed ??= configureAudio().then(async () => {
+      await Promise.all(WARM_IDS.map(async (id) => {
+        try {
+          await prepare(id)
+          ensurePlayer(id)
+        } catch {
+          // 预热失败的播放器由下次播放重建。
+        }
+      }))
+    })
+    return prewarmed
+  },
+
+  setForeground(active: boolean) {
+    if (foreground === active) return
+    foreground = active
+    if (!active) {
+      this.stopHit()
+      playRequests.clear()
+    }
+    if (Platform.OS === 'ios') {
+      // 等会话恢复完毕再放行新的命中音。
+      audioMode = configureAudio().then(() => {
+        if (foreground === active) return setIsAudioActiveAsync(active)
+      }).catch(() => {})
+    }
   },
 
   get enabled() {
@@ -110,7 +158,8 @@ export const SFX = {
     enabled = v
     if (!v) {
       activeHits.clear()
-      for (const player of pool.values()) player.pause()
+      playRequests.clear()
+      for (const id of pool.keys()) pause(id)
     }
   },
   setVolume(v: number) {
@@ -118,8 +167,8 @@ export const SFX = {
   },
 
   /** 同一音效重触发时从头播，不叠加（与原作一致） */
-  play(id: SfxId, opt: { vol?: number; rate?: number; throttle?: number } = {}) {
-    if (!enabled) return
+  async play(id: SfxId, opt: { vol?: number; rate?: number; throttle?: number } = {}) {
+    if (!enabled || !foreground) return
     const { vol = 1, rate = 1, throttle = 0 } = opt
 
     if (throttle > 0) {
@@ -128,8 +177,26 @@ export const SFX = {
       lastPlayed.set(id, now)
     }
 
+    const request = {}
+    playRequests.set(id, request)
+    const isCurrent = () => enabled && foreground && playRequests.get(id) === request
     try {
+      if (Platform.OS !== 'web') {
+        await configureAudio()
+        if (!resolved.has(id)) await prepare(id)
+      }
+      if (!isCurrent()) return
       const player = ensurePlayer(id)
+      if (played.has(id)) {
+        if (Platform.OS === 'web') {
+          // Web 的定位会同步设置 currentTime，播放留在本次点击内。
+          void player.seekTo(0).catch(() => {})
+        } else {
+          player.pause()
+          await player.seekTo(0)
+          if (!isCurrent()) return
+        }
+      }
       player.volume = Math.max(0, Math.min(1, volume * vol))
       // 注意：playbackRate 是只读属性，直接赋值会抛错并让后面整段播放逻辑跳过
       try {
@@ -138,16 +205,15 @@ export const SFX = {
       } catch {
         // 忽略：音高微调失败不该影响播放
       }
-      const seeked = player.seekTo(0)
-      if (seeked && typeof seeked.catch === 'function') seeked.catch(() => {})
       player.play()
+      played.add(id)
     } catch {
       // 音频失败不应阻断游戏
     }
   },
 
   stopHit() {
-    for (const id of activeHits) pool.get(id)?.pause()
+    for (const id of activeHits) pause(id)
     activeHits.clear()
   },
 
@@ -162,6 +228,9 @@ export const SFX = {
 
   release() {
     activeHits.clear()
+    playRequests.clear()
+    played.clear()
+    prewarmed = undefined
     for (const p of pool.values()) p.release()
     pool.clear()
   },

@@ -365,7 +365,7 @@ export default function ResultScreen() {
             fontFamily: FONT_DISPLAY,
           }}
         >
-          {result.pair[0]} × {result.pair[1]} = {result.pair[0] * result.pair[1]}
+          {result.pair[0]} {result.operation === 'divide' ? '÷' : '×'} {result.pair[1]} = {result.answer}
         </Text>
         <Text style={{ fontSize: 12, color: colors.muted, marginTop: 6 }}>
           {result.byTimeout ? '你的作答：未提交' : `你输入了 ${result.entry ?? '—'}`}

@@ -110,7 +110,7 @@ export default function AlbumScreen() {
                         {c.name}
                       </Text>
                       <Text style={{ fontSize: 10, color: colors.muted, marginTop: 1 }} numberOfLines={1}>
-                        {c.poem}
+                        第 {c.worldId} 章 · {c.poem}
                       </Text>
                     </View>
                     <Text style={{ fontSize: 11, fontWeight: '800', color: owned === R.piecesPerChapter ? colors.green : colors.teal }}>

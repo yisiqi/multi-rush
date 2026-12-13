@@ -5,7 +5,7 @@
  * 这里只负责「当前玩家」的数据和业务方法，persist 通过钩子写回 profiles。
  * 旧版单存档（multirush.save.v1）由 profiles.ts 在首次启动时迁移。
  */
-import { config as G, rules as R } from '../../../config/gameplay'
+import { config as G, rules as R, type GeneratedQuestion } from '../../../config/gameplay'
 import type { Chapter, HistoryEntry, LevelResult, SaveData } from './types'
 import { CHAPTERS } from './difficulty'
 
@@ -158,12 +158,11 @@ export const Save = {
     return levelsPerChapter
   },
 
-  recordAnswer(a: number, b: number, correct: boolean, totalTime: number) {
-    const pair = R.pairKey(a, b)
-    const question = R.questionKey(a, b)
+  recordAnswer({ a, b, key, operation }: GeneratedQuestion, correct: boolean, totalTime: number, limitMs: number) {
+    const question = R.questionKey(a, b, operation)
     const { mastery, questionDifficulty } = this.data
-    mastery[pair] = R.nextMasteryEntry(mastery[pair], correct, totalTime)
-    questionDifficulty[question] = R.nextQuestionDifficulty(questionDifficulty[question], correct, totalTime)
+    mastery[key] = R.nextMasteryEntry(mastery[key], correct, totalTime)
+    questionDifficulty[question] = R.nextQuestionDifficulty(questionDifficulty[question], correct, totalTime, limitMs)
     this.persist()
   },
 

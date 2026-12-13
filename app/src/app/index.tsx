@@ -11,7 +11,7 @@ import {
 import { Redirect, router, useFocusEffect } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { rules as R } from '../../../config/gameplay'
+import { config as G, rules as R } from '../../../config/gameplay'
 import { CHAPTERS } from '../core/difficulty'
 import { Save } from '../core/storage'
 import { Profiles, useProfiles } from '../core/profiles'
@@ -35,6 +35,7 @@ export default function MapScreen() {
   const activeProfile = profiles.find((p) => p.id === activeId) ?? null
   const [, setTick] = useState(0)
   const [levelChapter, setLevelChapter] = useState<number | null>(null)
+  const [mapWorld, setMapWorld] = useState<number | null>(null)
   const [themeOpen, setThemeOpen] = useState(false)
   const [toast, setToast] = useState('')
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -42,6 +43,7 @@ export default function MapScreen() {
   // 从答题 / 收集册返回时重新读存档
   useFocusEffect(
     useCallback(() => {
+      setMapWorld(null)
       setTick((t) => t + 1)
     }, []),
   )
@@ -62,6 +64,9 @@ export default function MapScreen() {
   const night = name === 'night'
   const soundOn = Save.data.settings.sound !== false
   const cur = Save.currentChapter()
+  const currentWorld = CHAPTERS[cur - 1].worldId
+  const worldId = Math.min(mapWorld ?? currentWorld, currentWorld)
+  const world = G.board.worlds[worldId - 1]
   const curLevel = Save.currentLevel(cur)
   const pieces = Save.totalPieces()
 
@@ -197,14 +202,25 @@ export default function MapScreen() {
         wideLandscape && { alignItems: 'flex-start', paddingTop: 0 },
         { paddingHorizontal: 12 },
       ]}
-      pointerEvents="none"
     >
       <Text style={[styles.kicker, shortLandscape && { fontSize: 9, letterSpacing: 3 }]}>MULTIRUSH</Text>
       <Text style={[styles.title, { fontSize: shortLandscape ? 26 : titleSize, fontFamily: FONT_DISPLAY }]}>
-        乘法竞速赛
+        {worldId >= G.difficulty.division.startWorld ? '乘除竞速赛' : '乘法竞速赛'}
       </Text>
-      <View style={styles.subBadge}>
-        <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2, color: '#ffe6be' }}>第一章 · 藏宝群岛</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {worldId > 1 ? (
+          <Pressable hitSlop={8} style={styles.worldNav} accessibilityRole="button" accessibilityLabel="上一章地图" onPress={() => setMapWorld(worldId - 1)}>
+            <Icon name="back" size={14} color="#ffe6be" />
+          </Pressable>
+        ) : null}
+        <View style={styles.subBadge}>
+          <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2, color: '#ffe6be' }}>{world.title}</Text>
+        </View>
+        {worldId < currentWorld ? (
+          <Pressable hitSlop={8} style={styles.worldNav} accessibilityRole="button" accessibilityLabel="下一章地图" onPress={() => setMapWorld(worldId + 1)}>
+            <Icon name="arrow" size={14} color="#ffe6be" />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   )
@@ -296,7 +312,7 @@ export default function MapScreen() {
           {wideLandscape ? (
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 20 }}>
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                <MapBoard width={mapW} height={mapH} onPickChapter={setLevelChapter} />
+                <MapBoard width={mapW} height={mapH} worldId={worldId} onPickChapter={setLevelChapter} />
               </View>
               <View style={{ width: sideW, alignSelf: 'stretch', paddingVertical: 18 }}>
                 {title}
@@ -307,7 +323,7 @@ export default function MapScreen() {
           ) : (
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 }}>
               <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-                <MapBoard width={mapW} height={mapH} onPickChapter={setLevelChapter} />
+                <MapBoard width={mapW} height={mapH} worldId={worldId} onPickChapter={setLevelChapter} />
               </View>
               <View style={{ flex: 1, justifyContent: 'center', gap: 8 }}>
                 {title}
@@ -332,7 +348,7 @@ export default function MapScreen() {
           {hud}
           {title}
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 }}>
-            <MapBoard width={mapW} height={mapH} bleed={isPhone} onPickChapter={setLevelChapter} />
+            <MapBoard width={mapW} height={mapH} worldId={worldId} bleed={isPhone} onPickChapter={setLevelChapter} />
           </View>
           {controls}
         </ScrollView>
@@ -407,6 +423,14 @@ const styles = StyleSheet.create({
     textShadowColor: '#633f32',
     textShadowRadius: 10,
     textShadowOffset: { width: 0, height: 2 },
+  },
+  worldNav: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: '#163950',
   },
   subBadge: {
     marginTop: 4,

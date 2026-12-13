@@ -29,12 +29,14 @@ export function MapBoard({
   width,
   height,
   bleed,
+  worldId,
   onPickChapter,
 }: {
   width: number
   height: number
   /** 手机竖屏铺满边到边，其余情况圆角卡片 */
   bleed?: boolean
+  worldId: number
   onPickChapter: (ch: number) => void
 }) {
   const { colors, name } = useTheme()
@@ -68,7 +70,7 @@ export function MapBoard({
         style={{ position: 'absolute', width: '100%', height: '100%' }}
       />
 
-      {CHAPTERS.map((c, i) => {
+      {CHAPTERS.filter(c => c.worldId === worldId).map((c, i) => {
         const unlocked = Save.chapterUnlocked(c.id)
         const isCurrent = c.id === cur
         const cleared = Save.chapterCleared(c.id)

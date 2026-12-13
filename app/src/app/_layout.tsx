@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, AppState, View } from 'react-native'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -36,6 +36,7 @@ export default function RootLayout() {
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
+    const audioState = AppState.addEventListener('change', state => SFX.setForeground(state === 'active'))
     Profiles.load()
       .then(() => {
         const active = Profiles.active
@@ -45,6 +46,7 @@ export default function RootLayout() {
         SFX.init()
       })
       .finally(() => setReady(true))
+    return () => audioState.remove()
   }, [])
 
   if (!ready) {

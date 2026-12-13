@@ -126,8 +126,9 @@ config.board.chapters.forEach((chapter, index) => {
   const tag = `第 ${chapter.id} 节`
   check(chapter.id === index + 1, `${tag} 的 id 应连续递增`)
   check(!!chapter.name && !!chapter.poem, `${tag} 缺少名称或藏宝诗`)
-  check(!!chapter.slug && !slugs.has(chapter.slug), `${tag} slug 缺失或重复：${chapter.slug}`)
-  slugs.add(chapter.slug)
+  const artKey = `${chapter.worldId}/${chapter.slug}`
+  check(!!chapter.slug && !slugs.has(artKey), `${tag} slug 在本章缺失或重复：${chapter.slug}`)
+  slugs.add(artKey)
 })
 check(
   config.puzzle.piecesPerChapter === config.puzzle.columns * config.puzzle.rows,
@@ -243,6 +244,23 @@ check(near(slowResult.adjustment, -correct.slow), '一次慢答仍给正确答�
 for (let count = 2; count <= slow.minStreak; count++) slowResult = rules.nextQuestionDifficulty(slowResult, true, slowMs)
 check(slowResult.adjustment > 0 && slowResult.slowStreak === slow.minStreak, '持续慢答最终应高于基础难度')
 check(rules.nextQuestionDifficulty(slowResult, true, slowMs - 1).slowStreak === 0, '普通档上界以内作答应中断慢答连次')
+const nearTimeout = rules.nextQuestionDifficulty(undefined, true, 2350, 2400)
+check(rules.nextQuestionDifficulty(nearTimeout, true, 2350, 2400).adjustment > 0,
+  '短时限下连续临近超时仍应提高出题权重')
+check(rules.nextQuestionDifficulty(nearTimeout, true, fastMs, 2400).slowStreak === 0,
+  '极致速度应重置慢答连次')
+check(rules.questionKey(56, 7, 'divide') !== rules.questionKey(56, 8, 'divide') &&
+  rules.questionKey(8, 2, 'divide') !== rules.questionKey(8, 2), '两道逆向除法和同操作数的乘法应独立存档')
+for (let divisor = minFactor; divisor <= maxFactor; divisor++) {
+  for (let quotient = minFactor; quotient <= maxFactor; quotient++) {
+    const dividend = divisor * quotient
+    const base = difficulty.division.baseByDivisor[divisor - minFactor]?.[quotient - minFactor]
+    check(Number.isFinite(base) && base > 0 && rules.baseDifficulty(dividend, divisor, 'divide') === base,
+      `${dividend} ÷ ${divisor} 的固定难度系数缺失`)
+  }
+}
+check(rules.weightOf(56, 7, secondWrong, 'divide') > rules.baseDifficulty(56, 7, 'divide'),
+  '除法错题应提高抽样权重')
 const repeat = (isCorrect, elapsedMs) => Array.from({ length: 25 }).reduce(
   (state) => rules.nextQuestionDifficulty(state, isCorrect, elapsedMs), undefined,
 )
@@ -283,7 +301,8 @@ const harder = (next, prev) => (
   tierMean(next) >= tierMean(prev) - 1e-9
 )
 for (const [sectionIndex, levels] of sections.entries()) {
-  const previousSection = sections[sectionIndex - 1]
+  const world = config.board.chapters[sectionIndex].worldId
+  const previousSection = config.board.chapters[sectionIndex - 1]?.worldId === world ? sections[sectionIndex - 1] : null
   if (previousSection && levels.length > 1) {
     check(harder(previousSection.at(-1), levels[0]) && harder(levels[0], previousSection[0]),
       `第 ${sectionIndex + 1} 节的第一幕应比上一节末幕容易、比上一节首幕难`)
@@ -297,8 +316,15 @@ for (const [sectionIndex, levels] of sections.entries()) {
     check(Number.isFinite(level.qTime) && rules.qLimitMs(level) > 0, `${tag} 的每题时限应为正数`)
     for (const curve of [0, 0.5, 1]) {
       const questions = rules.generateQuestions(level, profile, { curve })
+      const divisionQuestions = questions.filter(q => q.operation === 'divide')
+      check(divisionQuestions.length === Math.round(level.n * level.divisionShare) &&
+        (world < difficulty.division.startWorld ? divisionQuestions.length === 0 : divisionQuestions.length > 0),
+        `${tag} 的除法配额应符合章节与难度`)
       check(questions.length === level.n && new Set(questions.map((q) => q.key)).size === level.n &&
-        questions.every(({ a, b, answer }) => Math.min(a, b) >= minFactor && Math.max(a, b) <= level.range && a * b === answer),
+        questions.every(({ a, b, answer, operation }) => operation === 'divide'
+          ? Number.isInteger(answer) && b >= minFactor && b <= level.range &&
+            answer >= minFactor && answer <= level.range && a === b * answer
+          : Math.min(a, b) >= minFactor && Math.max(a, b) <= level.range && a * b === answer),
       `${tag} 在曲线 ${curve} 下应满足题量、范围、不重复和答案要求`)
     }
   }
@@ -335,7 +361,7 @@ check(
 
 /* ── 输出 ─────────────────────────────────────────────────────────── */
 console.log('\n══════ 数值配置自检 ══════')
-console.log(`配置：1 章 × ${config.board.chapters.length} 节 × ${config.levels.length} 幕 · ` +
+console.log(`配置：${config.board.worlds.length} 章 · 共 ${config.board.chapters.length} 节 × ${config.levels.length} 幕 · ` +
   `${config.tiers.length} 档难度 · ${rules.totalPieces} 块拼图`)
 console.log(`每节首幕 → 末幕：${sections.map((levels) =>
   [levels[0], levels.at(-1)].map((level) => `${level.n}题/${level.qTime.toFixed(2)}s`).join(' → '),
